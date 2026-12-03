@@ -84,8 +84,8 @@ pub async fn route_query(
                     Ok::<Event, Infallible>(Event::default().data(role_chunk.to_string()))
                 });
 
-                let content_stream = stream.map(move |res| -> Result<Event, Infallible> {
-                    match res {
+                let content_stream = stream.flat_map(move |res| {
+                    let events: Vec<Result<Event, Infallible>> = match res {
                         // --- Progress event: planner / searcher stage update ---
                         Ok(AgentEvent::Progress { stage, message }) => {
                             let chunk = json!({
@@ -102,7 +102,7 @@ pub async fn route_query(
                                     "finish_reason": null
                                 }]
                             });
-                            Ok(Event::default().data(chunk.to_string()))
+                            vec![Ok(Event::default().data(chunk.to_string()))]
                         }
 
                         // --- Delta event: a single QA streaming token ---
@@ -131,11 +131,27 @@ pub async fn route_query(
                                     "finish_reason": finish_reason
                                 }]
                             });
-                            Ok(Event::default().data(chunk.to_string()))
+                            vec![Ok(Event::default().data(chunk.to_string()))]
                         }
 
-                        // --- Done event: pipeline fully completed ---
-                        Ok(AgentEvent::Done) => Ok(Event::default().data("[DONE]")),
+                        // --- Done event: emit final finish_reason=stop chunk before [DONE] ---
+                        Ok(AgentEvent::Done) => {
+                            let stop_chunk = json!({
+                                "id": id,
+                                "object": "chat.completion.chunk",
+                                "created": created,
+                                "model": model,
+                                "choices": [{
+                                    "delta": {},
+                                    "index": 0,
+                                    "finish_reason": "stop"
+                                }]
+                            });
+                            vec![
+                                Ok(Event::default().data(stop_chunk.to_string())),
+                                Ok(Event::default().data("[DONE]")),
+                            ]
+                        }
 
                         // --- Error: surface as a delta with generic error content to avoid info leakage ---
                         Err(e) => {
@@ -153,9 +169,10 @@ pub async fn route_query(
                                     "finish_reason": "stop"
                                 }]
                             });
-                            Ok(Event::default().data(chunk.to_string()))
+                            vec![Ok(Event::default().data(chunk.to_string()))]
                         }
-                    }
+                    };
+                    futures::stream::iter(events)
                 });
 
                 let sse_stream = role_stream.chain(content_stream);
