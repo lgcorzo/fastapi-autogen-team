@@ -1295,7 +1295,6 @@ dependencies = [
  "prost",
  "reqwest 0.13.2",
  "thiserror 2.0.21",
- "tokio",
 ]
 
 [[package]]
