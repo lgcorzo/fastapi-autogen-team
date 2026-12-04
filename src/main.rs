@@ -11,7 +11,7 @@ async fn main() -> anyhow::Result<()> {
 
     let app_name = env::var("APP_NAME").unwrap_or_else(|_| "Rust-Agent-Service".to_string());
     let otel_endpoint = env::var("DEFAULT_OTEL_ENDPOINT")
-        .unwrap_or_else(|_| "http://otel-collector:4318/v1".to_string());
+        .unwrap_or_else(|_| "http://otel-collector:4318/v1/traces".to_string());
     let host = env::var("DEFAULT_HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
     let port = env::var("DEFAULT_PORT").unwrap_or_else(|_| "4100".to_string());
 

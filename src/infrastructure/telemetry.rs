@@ -10,9 +10,18 @@ pub fn init_telemetry(app_name: &str, endpoint: &str) -> anyhow::Result<()> {
         .with_attributes([KeyValue::new("service.name", app_name.to_string())])
         .build();
 
+    let trimmed = endpoint.trim_end_matches('/');
+    let traces_endpoint = if trimmed.ends_with("/v1/traces") {
+        trimmed.to_string()
+    } else if trimmed.ends_with("/v1") {
+        format!("{}/traces", trimmed)
+    } else {
+        format!("{}/v1/traces", trimmed)
+    };
+
     let exporter = opentelemetry_otlp::SpanExporter::builder()
         .with_http()
-        .with_endpoint(endpoint)
+        .with_endpoint(traces_endpoint)
         .build()?;
 
     let provider = SdkTracerProvider::builder()
