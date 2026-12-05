@@ -1,9 +1,6 @@
-# Changes
+## Summary
+-
 
-# Reasons
-
-# Testing
-
-# Impacts
-
-# Notes
+## Checklist
+- [ ] Claims changed -> evidence linked
+- [ ] `cargo test` passes
