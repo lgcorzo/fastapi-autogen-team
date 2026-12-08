@@ -1,8 +1,9 @@
 ---
 manifest_version: "1.0"
-platform: "Dark Gravity"
+platform: "Dark Gravity — Autonomous Portfolio Engineering"
 repository: "fastapi-autogen-team"
 tier: "owned_domain"
+wave: "Wave 1 (Owned Apps)"
 visibility: "public"
 canonical_hub: "https://lgcorzo.github.io/start-here"
 auditor_pack: "https://lgcorzo.github.io/docs/auditor/"
@@ -13,10 +14,10 @@ knowledge_graph: "https://lgcorzo.github.io/knowledge_graph.json"
 # Dark Gravity Agent Manifest (`fastapi-autogen-team`)
 
 ## What Dark Gravity Is
-Dark Gravity is a Kubernetes-native **Autonomous Software Factory (CA/CD)** built in Rust (Edition 2024) and reconciled declaratively via pull-based GitOps, Hatchet durable DAGs, Apache Kafka event buses, `gVisor` (`runsc`) sandboxes, Ed25519 W3C Verifiable Credentials with `54.2 ns` Vault JIT RAM zeroization, and hybrid R2R/Semantica GraphRAG memory.
+Dark Gravity (**Autonomous Portfolio Engineering**) is a Kubernetes-native **Autonomous Software Factory (CA/CD)** built in Rust (Edition 2024) — *"AI agents operate. Sandboxes contain. Evidence proves. Humans govern."* — operating sequentially across **5 portfolio waves (`Waves 0–4`)** over **66 public repositories** (`64` active + `2` archived), reconciled declaratively via pull-based GitOps, Hatchet durable DAGs, Apache Kafka event buses, `gVisor` (`runsc`) sandboxes, Ed25519 W3C Verifiable Credentials with `54.2 ns` Vault JIT RAM zeroization, and hybrid R2R/Semantica GraphRAG memory.
 
 ## How This Repo Fits
-- **Repository**: `fastapi-autogen-team` (`owned_domain`)
+- **Repository**: `fastapi-autogen-team` (`owned_domain` · **Wave 1 — Owned Apps**)
 - **Role**: Native Rust (`Axum` + `Rig`) streaming SSE multi-agent squad microservice integrated with R2R and Dark-LiteLLM.
 - **Local Docs**: [AGENTS.md](./AGENTS.md) · [ARCHITECTURE.md](./ARCHITECTURE.md) · [REPOSITORIES.md](./REPOSITORIES.md)
 
@@ -34,6 +35,7 @@ Dark Gravity is a Kubernetes-native **Autonomous Software Factory (CA/CD)** buil
 
 ## Machine-Readable Endpoints
 - Portal: <https://lgcorzo.github.io/start-here> · <https://lgcorzo.github.io/ai-agents>
+- Fork & Portfolio Policy: <https://lgcorzo.github.io/fork-policy.html>
 - AI Auditor Pack: <https://lgcorzo.github.io/docs/auditor/>
 - Knowledge Graph: <https://lgcorzo.github.io/knowledge_graph.json>
 - Metrics Dashboard: <https://lgcorzo.github.io/metrics.html>
