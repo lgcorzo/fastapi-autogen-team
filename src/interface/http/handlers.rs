@@ -1,22 +1,10 @@
 use axum::{
-    extract::Json,
     http::StatusCode,
-    response::{IntoResponse, Response},
+    response::IntoResponse,
+    Json,
 };
 use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Serialize)]
-pub struct ModelInfo {
-    pub id: String,
-    pub object: String,
-    pub owned_by: String,
-}
-
-#[derive(Debug, Serialize)]
-pub struct ModelsResponse {
-    pub object: String,
-    pub data: Vec<ModelInfo>,
-}
+use serde_json::{json, Value};
 
 #[derive(Debug, Deserialize)]
 pub struct ChatMessage {
@@ -31,42 +19,56 @@ pub struct RouteQueryRequest {
 }
 
 #[derive(Debug, Serialize)]
-pub struct ErrorResponse {
-    pub error: String,
+pub struct ModelInfo {
+    pub id: String,
+    pub object: String,
+    pub owned_by: String,
 }
 
-pub async fn get_models() -> Response {
-    let payload = ModelsResponse {
+#[derive(Debug, Serialize)]
+pub struct ModelsResponse {
+    pub object: String,
+    pub data: Vec<ModelInfo>,
+}
+
+pub async fn get_models() -> impl IntoResponse {
+    let response = ModelsResponse {
         object: "list".to_string(),
         data: vec![ModelInfo {
             id: "minimax-m2.7:cloud".to_string(),
             object: "model".to_string(),
-            owned_by: "zeroclaw".to_string(),
+            owned_by: "minimax".to_string(),
         }],
     };
 
-    (StatusCode::OK, Json(payload)).into_response()
+    (StatusCode::OK, Json(response))
 }
 
-pub async fn route_query(Json(req): Json<RouteQueryRequest>) -> Response {
-    if req.messages.is_empty() {
+pub async fn route_query(Json(payload): Json<RouteQueryRequest>) -> impl IntoResponse {
+    if payload.messages.is_empty() {
         return (
             StatusCode::UNPROCESSABLE_ENTITY,
-            Json(ErrorResponse {
-                error: "messages must not be empty".to_string(),
-            }),
-        )
-            .into_response();
+            Json(json!({
+                "error": {
+                    "message": "messages must not be empty",
+                    "type": "invalid_request_error"
+                }
+            })),
+        );
     }
+
+    let model = payload
+        .model
+        .unwrap_or_else(|| "minimax-m2.7:cloud".to_string());
 
     (
         StatusCode::OK,
-        Json(serde_json::json!({
-            "status": "routed",
-            "model": req.model.unwrap_or_else(|| "minimax-m2.7:cloud".to_string()),
+        Json(json!({
+            "object": "chat.completion",
+            "model": model,
+            "choices": []
         })),
     )
-        .into_response()
 }
 
 #[cfg(test)]
@@ -76,31 +78,31 @@ mod tests {
 
     #[tokio::test]
     async fn test_get_models_returns_ok_with_minimax_model() {
-        let response = get_models().await;
+        let response = get_models().await.into_response();
         assert_eq!(response.status(), StatusCode::OK);
 
-        let body = to_bytes(response.into_body(), usize::MAX)
+        let body_bytes = to_bytes(response.into_body(), usize::MAX)
             .await
             .expect("failed to read response body");
-        let json: serde_json::Value =
-            serde_json::from_slice(&body).expect("response body is not valid JSON");
+        let body: Value =
+            serde_json::from_slice(&body_bytes).expect("response body is not valid JSON");
 
-        assert_eq!(json["object"], "list");
-        let data = json["data"].as_array().expect("data must be an array");
+        assert_eq!(body["object"], "list");
+        let data = body["data"].as_array().expect("data should be an array");
         assert!(
-            data.iter().any(|item| item["id"] == "minimax-m2.7:cloud"),
-            "expected data to contain minimax-m2.7:cloud"
+            data.iter().any(|m| m["id"] == "minimax-m2.7:cloud"),
+            "expected data to contain minimax-m2.7:cloud, got: {data:?}"
         );
     }
 
     #[tokio::test]
-    async fn test_route_query_empty_messages_returns_unprocessable_entity() {
-        let req = RouteQueryRequest {
+    async fn test_route_query_returns_422_when_messages_empty() {
+        let payload = RouteQueryRequest {
             model: Some("minimax-m2.7:cloud".to_string()),
             messages: vec![],
         };
 
-        let response = route_query(Json(req)).await;
+        let response = route_query(Json(payload)).await.into_response();
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 }
