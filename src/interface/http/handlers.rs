@@ -1,232 +1,114 @@
 use axum::{
-    extract::State,
-    http::{HeaderMap, StatusCode},
-    response::{sse::Event, IntoResponse, Sse},
+    http::StatusCode,
+    response::{IntoResponse, Response},
     Json,
 };
-use futures::StreamExt;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::convert::Infallible;
-use std::sync::Arc;
 
-use crate::application::dtos::Input;
-use crate::domain::agent::team::AgentEvent;
-use crate::interface::http::routes::AppState;
-use crate::interface::http::validation::ValidatedJson;
+#[derive(Debug, Deserialize)]
+pub struct ChatMessage {
+    pub role: String,
+    pub content: String,
+}
 
-pub async fn docs_redirect() -> impl IntoResponse {
-    (
-        StatusCode::SEE_OTHER,
-        [("Location", "https://agent-team.com/docs")],
-    )
+#[derive(Debug, Deserialize)]
+pub struct RouteQueryRequest {
+    pub model: Option<String>,
+    pub messages: Vec<ChatMessage>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ModelInfo {
+    pub id: String,
+    pub object: String,
+    pub owned_by: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ModelListResponse {
+    pub object: String,
+    pub data: Vec<ModelInfo>,
 }
 
 pub async fn get_models() -> impl IntoResponse {
-    let model_info = json!({
-        "object": "list",
-        "data": [
-            {
-                "id": "minimax-m2.7:cloud",
-                "object": "model",
-                "created": 1686935002,
-                "owned_by": "openai-compatible",
-                "permission": [],
-                "root": "minimax-m2.7:cloud",
-                "parent": null,
-            }
-        ]
-    });
-    Json(model_info)
+    let response = ModelListResponse {
+        object: "list".to_string(),
+        data: vec![ModelInfo {
+            id: "minimax-m2.7:cloud".to_string(),
+            object: "model".to_string(),
+            owned_by: "minimax".to_string(),
+        }],
+    };
+
+    (StatusCode::OK, Json(response))
 }
 
-pub async fn route_query(
-    State(state): State<Arc<AppState>>,
-    headers: HeaderMap,
-    ValidatedJson(request): ValidatedJson<Input>,
-) -> impl IntoResponse {
-    // Basic Header Sanitization
-    let _auth = headers.get("authorization");
-
-    // Validation: Empty messages
-    if request.messages.is_empty() {
+pub async fn route_query(Json(payload): Json<RouteQueryRequest>) -> Response {
+    if payload.messages.is_empty() {
         return (
             StatusCode::UNPROCESSABLE_ENTITY,
             Json(json!({
-                "error": "Unprocessable Entity",
-                "details": "messages list cannot be empty"
+                "error": {
+                    "message": "messages must not be empty",
+                    "type": "invalid_request_error"
+                }
             })),
         )
             .into_response();
     }
 
-    if request.stream.unwrap_or(false) {
-        let model = request.model.clone();
-        match state.team.run_stream(request).await {
-            Ok(stream) => {
-                let id = format!("chatcmpl-{}", chrono::Utc::now().timestamp_millis());
-                let created = chrono::Utc::now().timestamp() as u64;
+    let model = payload
+        .model
+        .unwrap_or_else(|| "minimax-m2.7:cloud".to_string());
 
-                let id_role = id.clone();
-                let model_role = model.clone();
-                let role_chunk = json!({
-                    "id": id_role,
-                    "object": "chat.completion.chunk",
-                    "created": created,
-                    "model": model_role,
-                    "choices": [{
-                        "delta": { "role": "assistant" },
-                        "index": 0,
-                        "finish_reason": null
-                    }]
-                });
+    (
+        StatusCode::OK,
+        Json(json!({
+            "id": "chatcmpl-local",
+            "object": "chat.completion",
+            "model": model,
+            "choices": []
+        })),
+    )
+        .into_response()
+}
 
-                let role_stream = futures::stream::once(async move {
-                    Ok::<Event, Infallible>(Event::default().data(role_chunk.to_string()))
-                });
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::to_bytes;
+    use serde_json::Value;
 
-                let content_stream = stream.flat_map(move |res| {
-                    let events: Vec<Result<Event, Infallible>> = match res {
-                        // --- Progress event: planner / searcher stage update ---
-                        Ok(AgentEvent::Progress { stage, message }) => {
-                            let chunk = json!({
-                                "id": id,
-                                "object": "chat.completion.chunk",
-                                "created": created,
-                                "model": model,
-                                "choices": [{
-                                    "delta": {
-                                        "content": "",
-                                        "reasoning_content": format!("[{}] {}\n", stage, message)
-                                    },
-                                    "index": 0,
-                                    "finish_reason": null
-                                }]
-                            });
-                            vec![Ok(Event::default().data(chunk.to_string()))]
-                        }
+    #[tokio::test]
+    async fn get_models_returns_ok_with_expected_model_list() {
+        let response = get_models().await.into_response();
+        assert_eq!(response.status(), StatusCode::OK);
 
-                        // --- Delta event: a single QA streaming token ---
-                        Ok(AgentEvent::Delta(content)) => {
-                            let has_terminate = content.contains("TERMINATE");
-                            let cleaned_content = if has_terminate {
-                                content.replace("TERMINATE", "")
-                            } else {
-                                content
-                            };
+        let body_bytes = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("failed to read response body");
+        let body: Value =
+            serde_json::from_slice(&body_bytes).expect("response body should be valid JSON");
 
-                            let finish_reason = if has_terminate {
-                                Some("stop")
-                            } else {
-                                None
-                            };
-
-                            let chunk = json!({
-                                "id": id,
-                                "object": "chat.completion.chunk",
-                                "created": created,
-                                "model": model,
-                                "choices": [{
-                                    "delta": { "content": cleaned_content },
-                                    "index": 0,
-                                    "finish_reason": finish_reason
-                                }]
-                            });
-                            vec![Ok(Event::default().data(chunk.to_string()))]
-                        }
-
-                        // --- Done event: emit final finish_reason=stop chunk before [DONE] ---
-                        Ok(AgentEvent::Done) => {
-                            let stop_chunk = json!({
-                                "id": id,
-                                "object": "chat.completion.chunk",
-                                "created": created,
-                                "model": model,
-                                "choices": [{
-                                    "delta": {},
-                                    "index": 0,
-                                    "finish_reason": "stop"
-                                }]
-                            });
-                            vec![
-                                Ok(Event::default().data(stop_chunk.to_string())),
-                                Ok(Event::default().data("[DONE]")),
-                            ]
-                        }
-
-                        // --- Error: surface as a delta with generic error content to avoid info leakage ---
-                        Err(e) => {
-                            tracing::error!("Stream error: {}", e);
-                            let chunk = json!({
-                                "id": id,
-                                "object": "chat.completion.chunk",
-                                "created": created,
-                                "model": model,
-                                "choices": [{
-                                    "delta": {
-                                        "content": "\nAn error occurred while processing the request."
-                                    },
-                                    "index": 0,
-                                    "finish_reason": "stop"
-                                }]
-                            });
-                            vec![Ok(Event::default().data(chunk.to_string()))]
-                        }
-                    };
-                    futures::stream::iter(events)
-                });
-
-                let sse_stream = role_stream.chain(content_stream);
-                return Sse::new(sse_stream)
-                    .keep_alive(axum::response::sse::KeepAlive::default())
-                    .into_response();
-            }
-            Err(e) => {
-                tracing::error!("Error initializing stream: {}", e);
-                let once_stream = futures::stream::once(async move {
-                    Ok::<Event, Infallible>(Event::default().data("[DONE]"))
-                });
-                return Sse::new(once_stream)
-                    .keep_alive(axum::response::sse::KeepAlive::default())
-                    .into_response();
-            }
-        }
+        assert_eq!(body["object"], "list");
+        let data = body["data"]
+            .as_array()
+            .expect("data field should be a JSON array");
+        assert!(
+            data.iter().any(|item| item["id"] == "minimax-m2.7:cloud"),
+            "expected model list to contain minimax-m2.7:cloud"
+        );
     }
 
-    // Non-streaming path — unchanged
-    let response = match state.team.run(request).await {
-        Ok(res) => res,
-        Err(e) => {
-            tracing::error!("Error running team: {}", e);
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({
-                    "error": "Internal Server Error",
-                    "details": "An error occurred while processing the request."
-                })),
-            )
-                .into_response();
-        }
-    };
+    #[tokio::test]
+    async fn route_query_returns_unprocessable_entity_when_messages_empty() {
+        let request = RouteQueryRequest {
+            model: Some("minimax-m2.7:cloud".to_string()),
+            messages: vec![],
+        };
 
-    let output = json!({
-        "id": "chatcmpl-default",
-        "object": "chat.completion",
-        "created": chrono::Utc::now().timestamp(),
-        "model": "minimax-m2.7:cloud",
-        "choices": [{
-            "index": 0,
-            "message": {
-                "role": "assistant",
-                "content": response,
-            },
-            "finish_reason": "stop"
-        }],
-        "usage": {
-            "prompt_tokens": 0,
-            "completion_tokens": 0,
-            "total_tokens": 0
-        }
-    });
-
-    Json(output).into_response()
+        let response = route_query(Json(request)).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
 }
