@@ -230,3 +230,68 @@ pub async fn route_query(
 
     Json(output).into_response()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::agent::team::AgentTeam;
+    use http_body_util::BodyExt;
+
+    #[tokio::test]
+    async fn test_get_models_returns_ok_with_expected_json() {
+        let response = get_models().await.into_response();
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let body_bytes = response
+            .into_body()
+            .collect()
+            .await
+            .expect("failed to collect response body")
+            .to_bytes();
+        let json: serde_json::Value =
+            serde_json::from_slice(&body_bytes).expect("response body is not valid JSON");
+
+        assert_eq!(json["object"], "list");
+        let data = json["data"].as_array().expect("data should be an array");
+        assert!(!data.is_empty());
+        assert_eq!(data[0]["id"], "minimax-m2.7:cloud");
+    }
+
+    #[tokio::test]
+    async fn test_route_query_empty_messages_returns_unprocessable_entity() {
+        std::env::set_var("LITELLM_API_KEY", "test-dummy-key");
+        let team = AgentTeam::new()
+            .await
+            .expect("failed to create AgentTeam with dummy key");
+        let state = Arc::new(AppState { team });
+
+        let input = Input {
+            model: "minimax-m2.7:cloud".to_string(),
+            user: None,
+            messages: vec![],
+            temperature: None,
+            top_p: None,
+            presence_penalty: None,
+            frequency_penalty: None,
+            stream: None,
+        };
+
+        let response = route_query(State(state), HeaderMap::new(), ValidatedJson(input))
+            .await
+            .into_response();
+
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+        let body_bytes = response
+            .into_body()
+            .collect()
+            .await
+            .expect("failed to collect response body")
+            .to_bytes();
+        let json: serde_json::Value =
+            serde_json::from_slice(&body_bytes).expect("response body is not valid JSON");
+
+        assert_eq!(json["error"], "Unprocessable Entity");
+        assert_eq!(json["details"], "messages list cannot be empty");
+    }
+}
