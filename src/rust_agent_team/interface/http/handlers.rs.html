@@ -230,4 +230,69 @@
 <a href=#230 id=230 data-nosnippet>230</a>
 <a href=#231 id=231 data-nosnippet>231</a>    Json(output).into_response()
 <a href=#232 id=232 data-nosnippet>232</a>}
+<a href=#233 id=233 data-nosnippet>233</a>
+<a href=#234 id=234 data-nosnippet>234</a><span class="attr">#[cfg(test)]
+<a href=#235 id=235 data-nosnippet>235</a></span><span class="kw">mod </span>tests {
+<a href=#236 id=236 data-nosnippet>236</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#237 id=237 data-nosnippet>237</a>    <span class="kw">use </span><span class="kw">crate</span>::domain::agent::team::AgentTeam;
+<a href=#238 id=238 data-nosnippet>238</a>    <span class="kw">use </span>http_body_util::BodyExt;
+<a href=#239 id=239 data-nosnippet>239</a>
+<a href=#240 id=240 data-nosnippet>240</a>    <span class="attr">#[tokio::test]
+<a href=#241 id=241 data-nosnippet>241</a>    </span><span class="kw">async fn </span>test_get_models_returns_ok_with_expected_json() {
+<a href=#242 id=242 data-nosnippet>242</a>        <span class="kw">let </span>response = get_models().<span class="kw">await</span>.into_response();
+<a href=#243 id=243 data-nosnippet>243</a>        <span class="macro">assert_eq!</span>(response.status(), StatusCode::OK);
+<a href=#244 id=244 data-nosnippet>244</a>
+<a href=#245 id=245 data-nosnippet>245</a>        <span class="kw">let </span>body_bytes = response
+<a href=#246 id=246 data-nosnippet>246</a>            .into_body()
+<a href=#247 id=247 data-nosnippet>247</a>            .collect()
+<a href=#248 id=248 data-nosnippet>248</a>            .<span class="kw">await
+<a href=#249 id=249 data-nosnippet>249</a>            </span>.expect(<span class="string">"failed to collect response body"</span>)
+<a href=#250 id=250 data-nosnippet>250</a>            .to_bytes();
+<a href=#251 id=251 data-nosnippet>251</a>        <span class="kw">let </span>json: serde_json::Value =
+<a href=#252 id=252 data-nosnippet>252</a>            serde_json::from_slice(<span class="kw-2">&amp;</span>body_bytes).expect(<span class="string">"response body is not valid JSON"</span>);
+<a href=#253 id=253 data-nosnippet>253</a>
+<a href=#254 id=254 data-nosnippet>254</a>        <span class="macro">assert_eq!</span>(json[<span class="string">"object"</span>], <span class="string">"list"</span>);
+<a href=#255 id=255 data-nosnippet>255</a>        <span class="kw">let </span>data = json[<span class="string">"data"</span>].as_array().expect(<span class="string">"data should be an array"</span>);
+<a href=#256 id=256 data-nosnippet>256</a>        <span class="macro">assert!</span>(!data.is_empty());
+<a href=#257 id=257 data-nosnippet>257</a>        <span class="macro">assert_eq!</span>(data[<span class="number">0</span>][<span class="string">"id"</span>], <span class="string">"minimax-m2.7:cloud"</span>);
+<a href=#258 id=258 data-nosnippet>258</a>    }
+<a href=#259 id=259 data-nosnippet>259</a>
+<a href=#260 id=260 data-nosnippet>260</a>    <span class="attr">#[tokio::test]
+<a href=#261 id=261 data-nosnippet>261</a>    </span><span class="kw">async fn </span>test_route_query_empty_messages_returns_unprocessable_entity() {
+<a href=#262 id=262 data-nosnippet>262</a>        std::env::set_var(<span class="string">"LITELLM_API_KEY"</span>, <span class="string">"test-dummy-key"</span>);
+<a href=#263 id=263 data-nosnippet>263</a>        <span class="kw">let </span>team = AgentTeam::new()
+<a href=#264 id=264 data-nosnippet>264</a>            .<span class="kw">await
+<a href=#265 id=265 data-nosnippet>265</a>            </span>.expect(<span class="string">"failed to create AgentTeam with dummy key"</span>);
+<a href=#266 id=266 data-nosnippet>266</a>        <span class="kw">let </span>state = Arc::new(AppState { team });
+<a href=#267 id=267 data-nosnippet>267</a>
+<a href=#268 id=268 data-nosnippet>268</a>        <span class="kw">let </span>input = Input {
+<a href=#269 id=269 data-nosnippet>269</a>            model: <span class="string">"minimax-m2.7:cloud"</span>.to_string(),
+<a href=#270 id=270 data-nosnippet>270</a>            user: <span class="prelude-val">None</span>,
+<a href=#271 id=271 data-nosnippet>271</a>            messages: <span class="macro">vec!</span>[],
+<a href=#272 id=272 data-nosnippet>272</a>            temperature: <span class="prelude-val">None</span>,
+<a href=#273 id=273 data-nosnippet>273</a>            top_p: <span class="prelude-val">None</span>,
+<a href=#274 id=274 data-nosnippet>274</a>            presence_penalty: <span class="prelude-val">None</span>,
+<a href=#275 id=275 data-nosnippet>275</a>            frequency_penalty: <span class="prelude-val">None</span>,
+<a href=#276 id=276 data-nosnippet>276</a>            stream: <span class="prelude-val">None</span>,
+<a href=#277 id=277 data-nosnippet>277</a>        };
+<a href=#278 id=278 data-nosnippet>278</a>
+<a href=#279 id=279 data-nosnippet>279</a>        <span class="kw">let </span>response = route_query(State(state), HeaderMap::new(), ValidatedJson(input))
+<a href=#280 id=280 data-nosnippet>280</a>            .<span class="kw">await
+<a href=#281 id=281 data-nosnippet>281</a>            </span>.into_response();
+<a href=#282 id=282 data-nosnippet>282</a>
+<a href=#283 id=283 data-nosnippet>283</a>        <span class="macro">assert_eq!</span>(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+<a href=#284 id=284 data-nosnippet>284</a>
+<a href=#285 id=285 data-nosnippet>285</a>        <span class="kw">let </span>body_bytes = response
+<a href=#286 id=286 data-nosnippet>286</a>            .into_body()
+<a href=#287 id=287 data-nosnippet>287</a>            .collect()
+<a href=#288 id=288 data-nosnippet>288</a>            .<span class="kw">await
+<a href=#289 id=289 data-nosnippet>289</a>            </span>.expect(<span class="string">"failed to collect response body"</span>)
+<a href=#290 id=290 data-nosnippet>290</a>            .to_bytes();
+<a href=#291 id=291 data-nosnippet>291</a>        <span class="kw">let </span>json: serde_json::Value =
+<a href=#292 id=292 data-nosnippet>292</a>            serde_json::from_slice(<span class="kw-2">&amp;</span>body_bytes).expect(<span class="string">"response body is not valid JSON"</span>);
+<a href=#293 id=293 data-nosnippet>293</a>
+<a href=#294 id=294 data-nosnippet>294</a>        <span class="macro">assert_eq!</span>(json[<span class="string">"error"</span>], <span class="string">"Unprocessable Entity"</span>);
+<a href=#295 id=295 data-nosnippet>295</a>        <span class="macro">assert_eq!</span>(json[<span class="string">"details"</span>], <span class="string">"messages list cannot be empty"</span>);
+<a href=#296 id=296 data-nosnippet>296</a>    }
+<a href=#297 id=297 data-nosnippet>297</a>}
 </code></pre></div></section></main></body></html>
