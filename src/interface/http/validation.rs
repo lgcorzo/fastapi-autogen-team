@@ -45,3 +45,71 @@ where
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{
+        body::Body,
+        http::{header, Request as HttpRequest},
+    };
+    use serde::Deserialize;
+
+    #[derive(Deserialize)]
+    struct TestPayload {
+        name: String,
+        count: u32,
+    }
+
+    #[tokio::test]
+    async fn valid_json_payload_is_accepted() {
+        let req = HttpRequest::builder()
+            .method("POST")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"name":"alice","count":3}"#))
+            .unwrap();
+
+        let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
+        match result {
+            Ok(ValidatedJson(payload)) => {
+                assert_eq!(payload.name, "alice");
+                assert_eq!(payload.count, 3);
+            }
+            Err(_) => panic!("expected valid JSON payload to be accepted"),
+        }
+    }
+
+    #[tokio::test]
+    async fn invalid_json_payload_is_rejected_with_unprocessable_entity() {
+        let req = HttpRequest::builder()
+            .method("POST")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"name":"alice","count":"not-a-number"}"#))
+            .unwrap();
+
+        let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
+        match result {
+            Err(response) => {
+                assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            }
+            Ok(_) => panic!("expected invalid JSON payload to be rejected"),
+        }
+    }
+
+    #[tokio::test]
+    async fn empty_payload_is_rejected_with_unprocessable_entity() {
+        let req = HttpRequest::builder()
+            .method("POST")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::empty())
+            .unwrap();
+
+        let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
+        match result {
+            Err(response) => {
+                assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            }
+            Ok(_) => panic!("expected empty payload to be rejected"),
+        }
+    }
+}
