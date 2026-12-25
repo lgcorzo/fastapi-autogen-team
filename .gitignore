@@ -166,3 +166,5 @@ node_modules/
 node_modules/graphify-out/
 graphify-out/
 .code-review-graph/
+
+.deepwiki/
