@@ -51,7 +51,7 @@ mod tests {
     use super::*;
     use axum::{
         body::Body,
-        http::{header, Request, StatusCode},
+        http::{header::CONTENT_TYPE, Method, Request, StatusCode},
     };
     use serde::Deserialize;
 
@@ -60,15 +60,20 @@ mod tests {
         name: String,
     }
 
+    fn json_request(body: Body) -> Request<Body> {
+        Request::builder()
+            .method(Method::POST)
+            .uri("/")
+            .header(CONTENT_TYPE, "application/json")
+            .body(body)
+            .unwrap()
+    }
+
     #[tokio::test]
     async fn valid_json_payload_is_accepted() {
-        let req = Request::builder()
-            .method("POST")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(r#"{"name":"alice"}"#))
-            .unwrap();
-
+        let req = json_request(Body::from(r#"{"name":"alice"}"#));
         let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
+
         assert!(result.is_ok());
         assert_eq!(
             result.unwrap().0,
@@ -80,13 +85,9 @@ mod tests {
 
     #[tokio::test]
     async fn invalid_json_payload_is_rejected_with_unprocessable_entity() {
-        let req = Request::builder()
-            .method("POST")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from("{invalid"))
-            .unwrap();
-
+        let req = json_request(Body::from(r#"{"name":123}"#));
         let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
+
         assert!(result.is_err());
         let response = result.unwrap_err();
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
@@ -94,13 +95,9 @@ mod tests {
 
     #[tokio::test]
     async fn empty_payload_is_rejected_with_unprocessable_entity() {
-        let req = Request::builder()
-            .method("POST")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::empty())
-            .unwrap();
-
+        let req = json_request(Body::empty());
         let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
+
         assert!(result.is_err());
         let response = result.unwrap_err();
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
