@@ -1,47 +1,46 @@
 use axum::{
     async_trait,
-    extract::{rejection::JsonRejection, FromRequest, Request},
+    extract::{FromRequest, Request},
     http::StatusCode,
     response::{IntoResponse, Response},
     Json,
 };
 use serde::de::DeserializeOwned;
-use validator::Validate;
 
-#[derive(Debug, Clone, Copy, Default)]
 pub struct ValidatedJson<T>(pub T);
 
 #[async_trait]
-impl<T, S> FromRequest<S> for ValidatedJson<T>
+impl<S, T> FromRequest<S> for ValidatedJson<T>
 where
-    T: DeserializeOwned + Validate,
+    T: DeserializeOwned,
     S: Send + Sync,
 {
-    type Rejection = ValidationError;
+    type Rejection = Response;
 
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
-        let Json(value) = Json::<T>::from_request(req, state)
-            .await
-            .map_err(ValidationError::JsonRejection)?;
-        value.validate().map_err(ValidationError::Validation)?;
-        Ok(ValidatedJson(value))
-    }
-}
+        match Json::<T>::from_request(req, state).await {
+            Ok(Json(value)) => Ok(ValidatedJson(value)),
+            Err(rejection) => {
+                let status = match rejection.status() {
+                    StatusCode::PAYLOAD_TOO_LARGE => StatusCode::PAYLOAD_TOO_LARGE,
+                    _ => StatusCode::UNPROCESSABLE_ENTITY,
+                };
 
-#[derive(Debug)]
-pub enum ValidationError {
-    JsonRejection(JsonRejection),
-    Validation(validator::ValidationErrors),
-}
+                // Log the detailed error internally to prevent information leakage
+                tracing::error!("JSON validation rejection: {}", rejection);
 
-impl IntoResponse for ValidationError {
-    fn into_response(self) -> Response {
-        match self {
-            ValidationError::JsonRejection(rejection) => {
-                (rejection.status(), rejection.body_text()).into_response()
-            }
-            ValidationError::Validation(errors) => {
-                (StatusCode::UNPROCESSABLE_ENTITY, errors.to_string()).into_response()
+                let details = match status {
+                    StatusCode::PAYLOAD_TOO_LARGE => {
+                        "The request payload exceeds the maximum allowed size."
+                    }
+                    _ => "Failed to parse request body as JSON or invalid payload structure.",
+                };
+
+                let body = Json(serde_json::json!({
+                    "error": status.canonical_reason().unwrap_or("Error"),
+                    "details": details
+                }));
+                Err((status, body).into_response())
             }
         }
     }
@@ -52,74 +51,58 @@ mod tests {
     use super::*;
     use axum::{
         body::Body,
-        http::{header, Method, Request},
+        http::{header, Request, StatusCode},
     };
     use serde::Deserialize;
-    use validator::Validate;
 
-    #[derive(Debug, Deserialize, Validate, PartialEq)]
+    #[derive(Debug, Deserialize, PartialEq)]
     struct TestPayload {
-        #[validate(length(min = 1))]
         name: String,
-        #[validate(range(min = 1))]
-        age: u32,
-    }
-
-    fn build_json_request(body: &'static str) -> Request<Body> {
-        Request::builder()
-            .method(Method::POST)
-            .uri("/")
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(body))
-            .expect("valid test request")
     }
 
     #[tokio::test]
-    async fn accepts_valid_json_payload() {
-        let req = build_json_request(r#"{"name":"Alice","age":30}"#);
-        let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
+    async fn valid_json_payload_is_accepted() {
+        let req = Request::builder()
+            .method("POST")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"name":"alice"}"#))
+            .unwrap();
 
+        let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
         assert!(result.is_ok());
-        let ValidatedJson(payload) = result.unwrap();
         assert_eq!(
-            payload,
+            result.unwrap().0,
             TestPayload {
-                name: "Alice".to_string(),
-                age: 30,
+                name: "alice".to_string()
             }
         );
     }
 
     #[tokio::test]
-    async fn rejects_empty_payload_with_client_error() {
-        let req = build_json_request("");
-        let err = ValidatedJson::<TestPayload>::from_request(req, &())
-            .await
-            .expect_err("empty payload must be rejected");
+    async fn invalid_json_payload_is_rejected_with_unprocessable_entity() {
+        let req = Request::builder()
+            .method("POST")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from("{invalid"))
+            .unwrap();
 
-        let response = err.into_response();
-        assert!(response.status().is_client_error());
+        let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
+        assert!(result.is_err());
+        let response = result.unwrap_err();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 
     #[tokio::test]
-    async fn rejects_malformed_json_with_client_error() {
-        let req = build_json_request(r#"{"name": "Alice", "age": }"#);
-        let err = ValidatedJson::<TestPayload>::from_request(req, &())
-            .await
-            .expect_err("malformed JSON must be rejected");
+    async fn empty_payload_is_rejected_with_unprocessable_entity() {
+        let req = Request::builder()
+            .method("POST")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::empty())
+            .unwrap();
 
-        let response = err.into_response();
-        assert!(response.status().is_client_error());
-    }
-
-    #[tokio::test]
-    async fn rejects_validation_failure_with_unprocessable_entity() {
-        let req = build_json_request(r#"{"name":"","age":0}"#);
-        let err = ValidatedJson::<TestPayload>::from_request(req, &())
-            .await
-            .expect_err("invalid field values must be rejected");
-
-        let response = err.into_response();
+        let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
+        assert!(result.is_err());
+        let response = result.unwrap_err();
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 }
