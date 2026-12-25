@@ -1,30 +1,27 @@
 use axum::{
-    extract::{FromRequest, Request, rejection::JsonRejection},
+    extract::{FromRequest, Json, Request},
     http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use serde::de::DeserializeOwned;
 use validator::Validate;
 
-#[derive(Debug)]
+/// Extractor that deserializes a JSON request body and validates it using `validator::Validate`.
+#[derive(Debug, Clone, Copy, Default)]
 pub struct ValidatedJson<T>(pub T);
 
 #[derive(Debug)]
-pub enum ValidationError {
-    Json(JsonRejection),
-    Validation(validator::ValidationErrors),
+pub enum ValidationRejection {
+    InvalidJson(axum::extract::rejection::JsonRejection),
+    ValidationError(validator::ValidationErrors),
 }
 
-impl IntoResponse for ValidationError {
+impl IntoResponse for ValidationRejection {
     fn into_response(self) -> Response {
         match self {
-            ValidationError::Json(rejection) => {
-                (rejection.status(), rejection.body_text()).into_response()
-            }
-            ValidationError::Validation(errors) => {
-                (StatusCode::UNPROCESSABLE_ENTITY, format!("Validation error: {errors}"))
-                    .into_response()
+            ValidationRejection::InvalidJson(rejection) => rejection.into_response(),
+            ValidationRejection::ValidationError(errors) => {
+                (StatusCode::UNPROCESSABLE_ENTITY, errors.to_string()).into_response()
             }
         }
     }
@@ -35,15 +32,15 @@ where
     T: DeserializeOwned + Validate,
     S: Send + Sync,
 {
-    type Rejection = ValidationError;
+    type Rejection = ValidationRejection;
 
     async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
         let Json(value) = Json::<T>::from_request(req, state)
             .await
-            .map_err(ValidationError::Json)?;
-
-        value.validate().map_err(ValidationError::Validation)?;
-
+            .map_err(ValidationRejection::InvalidJson)?;
+        value
+            .validate()
+            .map_err(ValidationRejection::ValidationError)?;
         Ok(ValidatedJson(value))
     }
 }
@@ -53,32 +50,31 @@ mod tests {
     use super::*;
     use axum::{
         body::Body,
-        http::{header, Method, Request as HttpRequest},
+        http::{header, Method},
     };
     use serde::Deserialize;
     use validator::Validate;
 
     #[derive(Debug, Deserialize, Validate, PartialEq)]
     struct TestPayload {
-        #[validate(length(min = 3))]
+        #[validate(length(min = 1))]
         name: String,
         #[validate(range(min = 1, max = 120))]
         age: u8,
     }
 
-    fn build_json_request(body: &'static str) -> Request {
-        HttpRequest::builder()
+    fn build_json_request(body: &'static str) -> Request<Body> {
+        Request::builder()
             .method(Method::POST)
             .uri("/test")
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(body))
-            .expect("valid request")
+            .unwrap()
     }
 
     #[tokio::test]
     async fn accepts_valid_json_payload() {
         let req = build_json_request(r#"{"name":"Alice","age":30}"#);
-
         let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
 
         let ValidatedJson(payload) = result.expect("valid payload should be accepted");
@@ -92,39 +88,32 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rejects_invalid_validation_payload_with_client_error() {
-        let req = build_json_request(r#"{"name":"Al","age":0}"#);
-
-        let err = ValidatedJson::<TestPayload>::from_request(req, &())
-            .await
-            .expect_err("invalid payload should be rejected");
-
-        let response = err.into_response();
-        assert!(response.status().is_client_error());
-        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    }
-
-    #[tokio::test]
-    async fn rejects_malformed_json_payload_with_client_error() {
-        let req = build_json_request(r#"{"name":"Alice","age":"not_a_number"}"#);
-
-        let err = ValidatedJson::<TestPayload>::from_request(req, &())
-            .await
-            .expect_err("malformed JSON should be rejected");
-
-        let response = err.into_response();
-        assert!(response.status().is_client_error());
-    }
-
-    #[tokio::test]
     async fn rejects_empty_payload_with_client_error() {
         let req = build_json_request("");
+        let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
 
-        let err = ValidatedJson::<TestPayload>::from_request(req, &())
-            .await
-            .expect_err("empty payload should be rejected");
-
-        let response = err.into_response();
+        let rejection = result.expect_err("empty payload should be rejected");
+        let response = rejection.into_response();
         assert!(response.status().is_client_error());
+    }
+
+    #[tokio::test]
+    async fn rejects_malformed_json_with_client_error() {
+        let req = build_json_request("{invalid-json");
+        let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
+
+        let rejection = result.expect_err("malformed json should be rejected");
+        let response = rejection.into_response();
+        assert!(response.status().is_client_error());
+    }
+
+    #[tokio::test]
+    async fn rejects_invalid_fields_with_unprocessable_entity() {
+        let req = build_json_request(r#"{"name":"","age":200}"#);
+        let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
+
+        let rejection = result.expect_err("invalid fields should fail validation");
+        let response = rejection.into_response();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 }
