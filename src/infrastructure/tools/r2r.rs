@@ -152,3 +152,39 @@ pub async fn get_r2r_results(url: &str, query: &str) -> anyhow::Result<String> {
 
     Ok(combined_results)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_r2r_args_deserialization() {
+        let json_str = r#"{"query": "rust async"}"#;
+        let args: R2RArgs = serde_json::from_str(json_str).expect("Failed to deserialize R2RArgs");
+        assert_eq!(args.query, "rust async");
+    }
+
+    #[test]
+    fn test_r2r_args_deserialization_missing_field() {
+        let json_str = r#"{}"#;
+        let res: Result<R2RArgs, _> = serde_json::from_str(json_str);
+        assert!(res.is_err());
+    }
+
+    #[test]
+    fn test_r2r_tool_name_constant() {
+        assert_eq!(R2RTool::NAME, "r2r_search");
+    }
+
+    #[test]
+    fn test_r2r_error_display_formatting() {
+        let env_err = R2RError::EnvVarMissing(env::VarError::NotPresent);
+        assert_eq!(
+            env_err.to_string(),
+            "Environment variable missing: environment variable not found"
+        );
+
+        let other_err = R2RError::Other("custom failure".to_string());
+        assert_eq!(other_err.to_string(), "Other error: custom failure");
+    }
+}
