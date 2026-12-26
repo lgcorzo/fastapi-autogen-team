@@ -1,5 +1,5 @@
 use crate::domain::agent::team::AgentTeam;
-use crate::interface::http::handlers::{docs_redirect, get_models, route_query};
+use crate::interface::http::handlers::{docs_redirect, get_models, health_check, route_query};
 use crate::interface::http::middleware::{cors_layer, security_headers};
 use axum::{
     routing::{get, post},
@@ -14,6 +14,7 @@ pub struct AppState {
 
 pub fn create_app(state: Arc<AppState>) -> Router {
     let mut router = Router::new()
+        .route("/health", get(health_check))
         .route("/agent", get(docs_redirect))
         .nest(
             "/agent/api/v1beta",
