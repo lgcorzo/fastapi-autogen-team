@@ -232,4 +232,83 @@ mod tests {
         assert!(output.usage.is_empty());
         assert!(output.created > 0);
     }
+
+    #[test]
+    fn test_health_status_json_round_trip() {
+        let status = HealthStatus {
+            status: "ok".to_string(),
+            service: "rust-agent-team".to_string(),
+        };
+
+        let json = serde_json::to_string(&status).expect("serialize HealthStatus");
+        let deserialized: HealthStatus =
+            serde_json::from_str(&json).expect("deserialize HealthStatus");
+        assert_eq!(deserialized, status);
+    }
+
+    #[test]
+    fn test_message_serialization_with_name_none_and_some() {
+        let msg_without_name = Message {
+            role: "user".to_string(),
+            content: ContentType::String("hello".to_string()),
+            name: None,
+        };
+        let json_none =
+            serde_json::to_value(&msg_without_name).expect("serialize Message with name: None");
+        assert_eq!(json_none["role"], "user");
+        assert_eq!(json_none["content"], "hello");
+        assert!(json_none["name"].is_null());
+
+        let msg_with_name = Message {
+            role: "assistant".to_string(),
+            content: ContentType::String("hi".to_string()),
+            name: Some("helper".to_string()),
+        };
+        let json_some =
+            serde_json::to_value(&msg_with_name).expect("serialize Message with name: Some");
+        assert_eq!(json_some["role"], "assistant");
+        assert_eq!(json_some["content"], "hi");
+        assert_eq!(json_some["name"], "helper");
+    }
+
+    #[test]
+    fn test_model_information_deserialization() {
+        let json = serde_json::json!({
+            "id": "openai/gpt-4o",
+            "name": "GPT-4o",
+            "description": "Multimodal flagship model",
+            "pricing": {
+                "prompt": "0.000005",
+                "completion": "0.000015"
+            },
+            "context_length": 128000,
+            "architecture": {
+                "modality": "text+image->text"
+            },
+            "top_provider": {
+                "max_completion_tokens": 16384
+            },
+            "per_request_limits": null
+        });
+
+        let model_info: ModelInformation =
+            serde_json::from_value(json).expect("deserialize ModelInformation");
+        assert_eq!(model_info.id, "openai/gpt-4o");
+        assert_eq!(model_info.name, "GPT-4o");
+        assert_eq!(model_info.description, "Multimodal flagship model");
+        assert_eq!(
+            model_info.pricing.get("prompt"),
+            Some(&Value::String("0.000005".to_string()))
+        );
+        assert_eq!(model_info.context_length, 128000);
+        assert_eq!(
+            model_info.architecture.get("modality"),
+            Some(&Value::String("text+image->text".to_string()))
+        );
+        assert_eq!(
+            model_info.top_provider.get("max_completion_tokens"),
+            Some(&Value::Number(16384.into()))
+        );
+        assert!(model_info.per_request_limits.is_none());
+    }
 }
