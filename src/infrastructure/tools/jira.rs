@@ -127,3 +127,31 @@ pub async fn get_jira_results(url: &str, query: &str) -> anyhow::Result<String> 
         _ => Ok("No se encontraron resultados en Jira.".to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jira_args_deserialization() {
+        let json_str = r#"{"query": "GITOPS-24"}"#;
+        let args: JiraArgs = serde_json::from_str(json_str).expect("should deserialize JiraArgs");
+        assert_eq!(args.query, "GITOPS-24");
+    }
+
+    #[test]
+    fn jira_tool_name_constant() {
+        assert_eq!(JiraTool::NAME, "jira_search");
+    }
+
+    #[test]
+    fn jira_error_display_formatting() {
+        let env_err = JiraError::EnvVarMissing(env::VarError::NotPresent);
+        assert!(env_err
+            .to_string()
+            .contains("Environment variable missing:"));
+
+        let other_err = JiraError::Other("connection timeout".to_string());
+        assert_eq!(other_err.to_string(), "Other error: connection timeout");
+    }
+}
