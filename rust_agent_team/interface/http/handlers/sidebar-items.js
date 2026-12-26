@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["docs_redirect","get_models","route_query"]};
+window.SIDEBAR_ITEMS = {"fn":["docs_redirect","get_models","health_check","route_query"]};
