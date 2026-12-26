@@ -53,6 +53,7 @@ mod tests {
         body::Body,
         http::{header, Request as HttpRequest},
     };
+    use http_body_util::BodyExt;
     use serde::Deserialize;
 
     #[derive(Deserialize)]
@@ -93,6 +94,32 @@ mod tests {
                 assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
             }
             Ok(_) => panic!("expected invalid JSON payload to be rejected"),
+        }
+    }
+
+    #[tokio::test]
+    async fn malformed_json_payload_returns_formatted_422_response() {
+        let req = HttpRequest::builder()
+            .method("POST")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"name":"alice", "#))
+            .unwrap();
+
+        let result = ValidatedJson::<TestPayload>::from_request(req, &()).await;
+        match result {
+            Err(response) => {
+                assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+                let body_bytes = response.into_body().collect().await.unwrap().to_bytes();
+                let json: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap();
+                assert_eq!(
+                    json,
+                    serde_json::json!({
+                        "error": "Unprocessable Entity",
+                        "details": "Failed to parse request body as JSON or invalid payload structure."
+                    })
+                );
+            }
+            Ok(_) => panic!("expected malformed JSON payload to be rejected"),
         }
     }
 
