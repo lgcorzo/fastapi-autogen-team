@@ -79,3 +79,151 @@ impl Default for Output {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_content_text_serialization_and_deserialization() {
+        let content = Content::Text {
+            text: "Hello, world!".to_string(),
+        };
+
+        let json = serde_json::to_value(&content).expect("serialize Content::Text");
+        assert_eq!(json["type"], "text");
+        assert_eq!(json["text"], "Hello, world!");
+
+        let deserialized: Content =
+            serde_json::from_value(json).expect("deserialize Content::Text");
+        match deserialized {
+            Content::Text { text } => assert_eq!(text, "Hello, world!"),
+            _ => panic!("expected Content::Text"),
+        }
+    }
+
+    #[test]
+    fn test_content_image_serialization_and_deserialization() {
+        let content = Content::Image {
+            image_url: ImageUrl {
+                url: "https://example.com/image.png".to_string(),
+                detail: Some("high".to_string()),
+            },
+        };
+
+        let json = serde_json::to_value(&content).expect("serialize Content::Image");
+        assert_eq!(json["type"], "image_url");
+        assert_eq!(json["image_url"]["url"], "https://example.com/image.png");
+        assert_eq!(json["image_url"]["detail"], "high");
+
+        let deserialized: Content =
+            serde_json::from_value(json).expect("deserialize Content::Image");
+        match deserialized {
+            Content::Image { image_url } => {
+                assert_eq!(image_url.url, "https://example.com/image.png");
+                assert_eq!(image_url.detail.as_deref(), Some("high"));
+            }
+            _ => panic!("expected Content::Image"),
+        }
+    }
+
+    #[test]
+    fn test_content_type_string_round_trip() {
+        let content_type = ContentType::String("plain text".to_string());
+
+        let json = serde_json::to_string(&content_type).expect("serialize ContentType::String");
+        assert_eq!(json, "\"plain text\"");
+
+        let deserialized: ContentType =
+            serde_json::from_str(&json).expect("deserialize ContentType::String");
+        match deserialized {
+            ContentType::String(s) => assert_eq!(s, "plain text"),
+            _ => panic!("expected ContentType::String"),
+        }
+    }
+
+    #[test]
+    fn test_content_type_list_round_trip() {
+        let content_type = ContentType::List(vec![
+            Content::Text {
+                text: "Describe this".to_string(),
+            },
+            Content::Image {
+                image_url: ImageUrl {
+                    url: "https://example.com/pic.jpg".to_string(),
+                    detail: None,
+                },
+            },
+        ]);
+
+        let json = serde_json::to_string(&content_type).expect("serialize ContentType::List");
+        let deserialized: ContentType =
+            serde_json::from_str(&json).expect("deserialize ContentType::List");
+
+        match deserialized {
+            ContentType::List(items) => {
+                assert_eq!(items.len(), 2);
+                match &items[0] {
+                    Content::Text { text } => assert_eq!(text, "Describe this"),
+                    _ => panic!("expected Content::Text at index 0"),
+                }
+                match &items[1] {
+                    Content::Image { image_url } => {
+                        assert_eq!(image_url.url, "https://example.com/pic.jpg");
+                        assert!(image_url.detail.is_none());
+                    }
+                    _ => panic!("expected Content::Image at index 1"),
+                }
+            }
+            _ => panic!("expected ContentType::List"),
+        }
+    }
+
+    #[test]
+    fn test_input_json_round_trip_with_message() {
+        let input = Input {
+            model: "gpt-4o".to_string(),
+            user: Some("user-123".to_string()),
+            messages: vec![Message {
+                role: "user".to_string(),
+                content: ContentType::String("Hi there".to_string()),
+                name: Some("alice".to_string()),
+            }],
+            temperature: Some(0.7),
+            top_p: Some(0.9),
+            presence_penalty: Some(0.0),
+            frequency_penalty: Some(0.0),
+            stream: Some(false),
+        };
+
+        let json = serde_json::to_string(&input).expect("serialize Input");
+        let deserialized: Input = serde_json::from_str(&json).expect("deserialize Input");
+
+        assert_eq!(deserialized.model, "gpt-4o");
+        assert_eq!(deserialized.user.as_deref(), Some("user-123"));
+        assert_eq!(deserialized.temperature, Some(0.7));
+        assert_eq!(deserialized.top_p, Some(0.9));
+        assert_eq!(deserialized.presence_penalty, Some(0.0));
+        assert_eq!(deserialized.frequency_penalty, Some(0.0));
+        assert_eq!(deserialized.stream, Some(false));
+        assert_eq!(deserialized.messages.len(), 1);
+        assert_eq!(deserialized.messages[0].role, "user");
+        assert_eq!(deserialized.messages[0].name.as_deref(), Some("alice"));
+        match &deserialized.messages[0].content {
+            ContentType::String(s) => assert_eq!(s, "Hi there"),
+            _ => panic!("expected ContentType::String"),
+        }
+    }
+
+    #[test]
+    fn test_output_default() {
+        let output = Output::default();
+
+        assert_eq!(output.object, "chat.completion");
+        assert!(output.id.is_empty());
+        assert!(output.model.is_empty());
+        assert!(output.choices.is_empty());
+        assert!(output.usage.is_empty());
+        assert!(output.created > 0);
+    }
+}
