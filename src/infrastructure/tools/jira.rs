@@ -154,4 +154,13 @@ mod tests {
         let other_err = JiraError::Other("connection timeout".to_string());
         assert_eq!(other_err.to_string(), "Other error: connection timeout");
     }
+
+    #[test]
+    fn jira_error_other_display_includes_exact_message() {
+        let msg = "unexpected 502 bad gateway from Jira";
+        let err = JiraError::Other(msg.to_string());
+        let displayed = format!("{err}");
+        assert!(displayed.contains(msg));
+        assert_eq!(displayed, format!("Other error: {msg}"));
+    }
 }
