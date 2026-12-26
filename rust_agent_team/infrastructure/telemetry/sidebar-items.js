@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["init_telemetry"]};
+window.SIDEBAR_ITEMS = {"fn":["init_telemetry","normalize_traces_endpoint"]};
