@@ -127,4 +127,41 @@
 <a href=#127 id=127 data-nosnippet>127</a>        <span class="kw">_ </span>=&gt; <span class="prelude-val">Ok</span>(<span class="string">"No se encontraron resultados en Jira."</span>.to_string()),
 <a href=#128 id=128 data-nosnippet>128</a>    }
 <a href=#129 id=129 data-nosnippet>129</a>}
+<a href=#130 id=130 data-nosnippet>130</a>
+<a href=#131 id=131 data-nosnippet>131</a><span class="attr">#[cfg(test)]
+<a href=#132 id=132 data-nosnippet>132</a></span><span class="kw">mod </span>tests {
+<a href=#133 id=133 data-nosnippet>133</a>    <span class="kw">use super</span>::<span class="kw-2">*</span>;
+<a href=#134 id=134 data-nosnippet>134</a>
+<a href=#135 id=135 data-nosnippet>135</a>    <span class="attr">#[test]
+<a href=#136 id=136 data-nosnippet>136</a>    </span><span class="kw">fn </span>jira_args_deserialization() {
+<a href=#137 id=137 data-nosnippet>137</a>        <span class="kw">let </span>json_str = <span class="string">r#"{"query": "GITOPS-24"}"#</span>;
+<a href=#138 id=138 data-nosnippet>138</a>        <span class="kw">let </span>args: JiraArgs = serde_json::from_str(json_str).expect(<span class="string">"should deserialize JiraArgs"</span>);
+<a href=#139 id=139 data-nosnippet>139</a>        <span class="macro">assert_eq!</span>(args.query, <span class="string">"GITOPS-24"</span>);
+<a href=#140 id=140 data-nosnippet>140</a>    }
+<a href=#141 id=141 data-nosnippet>141</a>
+<a href=#142 id=142 data-nosnippet>142</a>    <span class="attr">#[test]
+<a href=#143 id=143 data-nosnippet>143</a>    </span><span class="kw">fn </span>jira_tool_name_constant() {
+<a href=#144 id=144 data-nosnippet>144</a>        <span class="macro">assert_eq!</span>(JiraTool::NAME, <span class="string">"jira_search"</span>);
+<a href=#145 id=145 data-nosnippet>145</a>    }
+<a href=#146 id=146 data-nosnippet>146</a>
+<a href=#147 id=147 data-nosnippet>147</a>    <span class="attr">#[test]
+<a href=#148 id=148 data-nosnippet>148</a>    </span><span class="kw">fn </span>jira_error_display_formatting() {
+<a href=#149 id=149 data-nosnippet>149</a>        <span class="kw">let </span>env_err = JiraError::EnvVarMissing(env::VarError::NotPresent);
+<a href=#150 id=150 data-nosnippet>150</a>        <span class="macro">assert!</span>(env_err
+<a href=#151 id=151 data-nosnippet>151</a>            .to_string()
+<a href=#152 id=152 data-nosnippet>152</a>            .contains(<span class="string">"Environment variable missing:"</span>));
+<a href=#153 id=153 data-nosnippet>153</a>
+<a href=#154 id=154 data-nosnippet>154</a>        <span class="kw">let </span>other_err = JiraError::Other(<span class="string">"connection timeout"</span>.to_string());
+<a href=#155 id=155 data-nosnippet>155</a>        <span class="macro">assert_eq!</span>(other_err.to_string(), <span class="string">"Other error: connection timeout"</span>);
+<a href=#156 id=156 data-nosnippet>156</a>    }
+<a href=#157 id=157 data-nosnippet>157</a>
+<a href=#158 id=158 data-nosnippet>158</a>    <span class="attr">#[test]
+<a href=#159 id=159 data-nosnippet>159</a>    </span><span class="kw">fn </span>jira_error_other_display_includes_exact_message() {
+<a href=#160 id=160 data-nosnippet>160</a>        <span class="kw">let </span>msg = <span class="string">"unexpected 502 bad gateway from Jira"</span>;
+<a href=#161 id=161 data-nosnippet>161</a>        <span class="kw">let </span>err = JiraError::Other(msg.to_string());
+<a href=#162 id=162 data-nosnippet>162</a>        <span class="kw">let </span>displayed = <span class="macro">format!</span>(<span class="string">"{err}"</span>);
+<a href=#163 id=163 data-nosnippet>163</a>        <span class="macro">assert!</span>(displayed.contains(msg));
+<a href=#164 id=164 data-nosnippet>164</a>        <span class="macro">assert_eq!</span>(displayed, <span class="macro">format!</span>(<span class="string">"Other error: {msg}"</span>));
+<a href=#165 id=165 data-nosnippet>165</a>    }
+<a href=#166 id=166 data-nosnippet>166</a>}
 </code></pre></div></section></main></body></html>
