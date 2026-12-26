@@ -2,6 +2,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HealthStatus {
+    pub status: String,
+    pub service: String,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ImageUrl {
     pub url: String,
