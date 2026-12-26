@@ -9,7 +9,7 @@ use serde_json::json;
 use std::convert::Infallible;
 use std::sync::Arc;
 
-use crate::application::dtos::Input;
+use crate::application::dtos::{HealthStatus, Input};
 use crate::domain::agent::team::AgentEvent;
 use crate::interface::http::routes::AppState;
 use crate::interface::http::validation::ValidatedJson;
@@ -18,6 +18,16 @@ pub async fn docs_redirect() -> impl IntoResponse {
     (
         StatusCode::SEE_OTHER,
         [("Location", "https://agent-team.com/docs")],
+    )
+}
+
+pub async fn health_check() -> impl IntoResponse {
+    (
+        StatusCode::OK,
+        Json(HealthStatus {
+            status: "ok".to_string(),
+            service: "fastapi-autogen-team".to_string(),
+        }),
     )
 }
 
@@ -236,6 +246,29 @@ mod tests {
     use super::*;
     use crate::domain::agent::team::AgentTeam;
     use http_body_util::BodyExt;
+
+    #[tokio::test]
+    async fn test_health_check_returns_ok_with_expected_json() {
+        let response = health_check().await.into_response();
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let body_bytes = response
+            .into_body()
+            .collect()
+            .await
+            .expect("failed to collect response body")
+            .to_bytes();
+        let json: serde_json::Value =
+            serde_json::from_slice(&body_bytes).expect("response body is not valid JSON");
+
+        assert_eq!(
+            json,
+            json!({
+                "status": "ok",
+                "service": "fastapi-autogen-team"
+            })
+        );
+    }
 
     #[tokio::test]
     async fn test_get_models_returns_ok_with_expected_json() {
