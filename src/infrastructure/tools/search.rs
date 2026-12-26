@@ -86,3 +86,40 @@ impl Tool for SearchTool {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_search_args_deserialization() {
+        let json_str = r#"{"query": "deployment pipeline"}"#;
+        let args: SearchArgs =
+            serde_json::from_str(json_str).expect("should deserialize SearchArgs");
+        assert_eq!(args.query, "deployment pipeline");
+    }
+
+    #[test]
+    fn test_search_result_serialization() {
+        let result = SearchResult {
+            r2r: "r2r data".to_string(),
+            jira: "jira data".to_string(),
+            confluence: "confluence data".to_string(),
+        };
+        let serialized = serde_json::to_value(&result).expect("should serialize SearchResult");
+        assert_eq!(serialized["r2r"], "r2r data");
+        assert_eq!(serialized["jira"], "jira data");
+        assert_eq!(serialized["confluence"], "confluence data");
+    }
+
+    #[test]
+    fn test_search_error_display() {
+        let env_err = SearchError::EnvVarMissing(env::VarError::NotPresent);
+        assert!(env_err
+            .to_string()
+            .contains("Environment variable missing:"));
+
+        let other_err = SearchError::Other("custom failure".to_string());
+        assert_eq!(other_err.to_string(), "Other error: custom failure");
+    }
+}
