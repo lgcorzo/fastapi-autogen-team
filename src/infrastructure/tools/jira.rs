@@ -157,7 +157,6 @@ mod tests {
 
     #[test]
     fn jira_error_other_display_includes_exact_message() {
-        let _ci_remediation_probe: u32 = "deliberate_e0308";
         let msg = "unexpected 502 bad gateway from Jira";
         let err = JiraError::Other(msg.to_string());
         let displayed = format!("{err}");
