@@ -99,3 +99,39 @@ pub async fn get_confluence_results(url: &str, query: &str) -> anyhow::Result<St
         _ => Ok("No se encontraron resultados en Confluence.".to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_confluence_args_deserialization() {
+        let json_str = r#"{"query": "architecture docs"}"#;
+        let args: ConfluenceArgs = serde_json::from_str(json_str).expect("valid JSON");
+        assert_eq!(args.query, "architecture docs");
+    }
+
+    #[test]
+    fn test_confluence_args_missing_query_fails() {
+        let json_str = r#"{}"#;
+        let result = serde_json::from_str::<ConfluenceArgs>(json_str);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_confluence_tool_name_constant() {
+        assert_eq!(ConfluenceTool::NAME, "confluence_search");
+    }
+
+    #[test]
+    fn test_confluence_error_display_formatting() {
+        let env_err = ConfluenceError::EnvVarMissing(env::VarError::NotPresent);
+        assert_eq!(
+            env_err.to_string(),
+            "Environment variable missing: environment variable not found"
+        );
+
+        let other_err = ConfluenceError::Other("unexpected failure".to_string());
+        assert_eq!(other_err.to_string(), "Other error: unexpected failure");
+    }
+}
