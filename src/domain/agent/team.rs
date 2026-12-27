@@ -13,6 +13,15 @@ use serde_json;
 use std::env;
 use std::pin::Pin;
 
+const DEFAULT_LLM_MODEL: &str = "gpt-oss-120b";
+
+fn llm_model() -> String {
+    env::var("LLM_MODEL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_LLM_MODEL.to_string())
+}
+
 /// Events emitted by the agent pipeline during SSE streaming.
 ///
 /// `Progress` events are emitted after the planner and each RAG search.
@@ -80,7 +89,7 @@ impl AgentTeam {
 
         // 0. Language Detection & Translation (Parallel)
         let language_detector = client
-            .agent("ollama/qwen2.5:7b")
+            .agent(llm_model())
             .preamble(
                 "You are an expert linguist. Identify the language of the following text. \
                  Reply ONLY with the name of the language (e.g., Spanish, French, English) \
@@ -89,7 +98,7 @@ impl AgentTeam {
             .build();
 
         let translator = client
-            .agent("ollama/qwen2.5:7b")
+            .agent(llm_model())
             .preamble(
                 "You are an expert translator. Translate the following user input into clear, \
                  concise English. If it is already in English, return it exactly as is. \
@@ -111,7 +120,7 @@ impl AgentTeam {
 
         // 1. Planner Agent
         let planner = client
-            .agent("ollama/qwen2.5:7b")
+            .agent(llm_model())
             .preamble(
                 "You are the Planner. Analyze the user message and break it down into AT MOST 5 \
                  focused search queries in English. \
@@ -154,13 +163,13 @@ impl AgentTeam {
         };
 
         // 2. Specialized RAG Searchers
-        let jira_searcher = client.agent("ollama/qwen2.5:7b")
+        let jira_searcher = client.agent(llm_model())
             .preamble("You are the Jira searcher. Use the 'jira_search' tool to find tasks or issues. Summarize the findings and stop.")
             .tool(JiraTool).build();
-        let confluence_searcher = client.agent("ollama/qwen2.5:7b")
+        let confluence_searcher = client.agent(llm_model())
             .preamble("You are the Confluence searcher. Use the 'confluence_search' tool to find documentation. Summarize the findings and stop.")
             .tool(ConfluenceTool).build();
-        let r2r_searcher = client.agent("ollama/qwen2.5:7b")
+        let r2r_searcher = client.agent(llm_model())
             .preamble("You are the R2R searcher. Use the 'r2r_search' tool to find internal information. Summarize the findings and stop.")
             .tool(R2RTool).build();
 
@@ -218,7 +227,7 @@ impl AgentTeam {
         );
 
         let qa = client
-            .agent("ollama/qwen2.5:7b")
+            .agent(llm_model())
             .preamble(&qa_preamble)
             .default_max_turns(5)
             .build();
@@ -266,7 +275,7 @@ impl AgentTeam {
 
             // 0. Language Detection & Translation (Parallel)
             let language_detector = client
-                .agent("ollama/qwen2.5:7b")
+                .agent(llm_model())
                 .preamble(
                     "You are an expert linguist. Identify the language of the following text. \
                      Reply ONLY with the name of the language (e.g., Spanish, French, English) \
@@ -275,7 +284,7 @@ impl AgentTeam {
                 .build();
 
             let translator = client
-                .agent("ollama/qwen2.5:7b")
+                .agent(llm_model())
                 .preamble(
                     "You are an expert translator. Translate the following user input into clear, \
                      concise English. If it is already in English, return it exactly as is. \
@@ -302,7 +311,7 @@ impl AgentTeam {
 
             // 1. Planner Agent
             let planner = client
-                .agent("ollama/qwen2.5:7b")
+                .agent(llm_model())
                 .preamble(
                     "You are the Planner. Analyze the user message and break it down into AT MOST 5 \
                      focused search queries in English. \
@@ -369,13 +378,13 @@ impl AgentTeam {
             });
 
             // 2. Specialized RAG Searchers
-            let jira_searcher = client.agent("ollama/qwen2.5:7b")
+            let jira_searcher = client.agent(llm_model())
                 .preamble("You are the Jira searcher. Use the 'jira_search' tool to find tasks or issues. Summarize the findings and stop.")
                 .tool(JiraTool).build();
-            let confluence_searcher = client.agent("ollama/qwen2.5:7b")
+            let confluence_searcher = client.agent(llm_model())
                 .preamble("You are the Confluence searcher. Use the 'confluence_search' tool to find documentation. Summarize the findings and stop.")
                 .tool(ConfluenceTool).build();
-            let r2r_searcher = client.agent("ollama/qwen2.5:7b")
+            let r2r_searcher = client.agent(llm_model())
                 .preamble("You are the R2R searcher. Use the 'r2r_search' tool to find internal information. Summarize the findings and stop.")
                 .tool(R2RTool).build();
 
@@ -426,7 +435,7 @@ impl AgentTeam {
             );
 
             let qa = client
-                .agent("ollama/qwen2.5:7b")
+                .agent(llm_model())
                 .preamble(&qa_preamble)
                 .default_max_turns(5)
                 .build();
