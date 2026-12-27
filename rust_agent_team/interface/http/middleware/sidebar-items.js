@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["cors_layer","security_headers"]};
+window.SIDEBAR_ITEMS = {"fn":["cors_layer","parse_allowed_origins","security_headers"]};
