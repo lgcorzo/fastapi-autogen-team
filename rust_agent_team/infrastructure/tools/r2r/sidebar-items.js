@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["R2RError"],"fn":["get_r2r_results"],"struct":["R2RArgs","R2RTool"]};
+window.SIDEBAR_ITEMS = {"enum":["R2RError"],"fn":["build_r2r_login_url","get_r2r_results"],"struct":["R2RArgs","R2RTool"]};
