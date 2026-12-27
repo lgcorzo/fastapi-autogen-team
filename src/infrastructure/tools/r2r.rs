@@ -58,11 +58,58 @@ pub fn build_r2r_login_url(base_url: &str) -> String {
     format!("{}/v3/users/login", base_url.trim_end_matches('/'))
 }
 
+pub fn dedupe_and_cap_chunks(
+    chunks: &[serde_json::Value],
+    max_chunks: usize,
+    max_chars: usize,
+) -> String {
+    let mut seen = std::collections::HashSet::new();
+    let mut combined = String::new();
+    let mut kept = 0usize;
+
+    for chunk in chunks {
+        if kept >= max_chunks {
+            break;
+        }
+        let Some(text) = chunk["text"].as_str() else {
+            continue;
+        };
+        let normalized: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if normalized.is_empty() {
+            continue;
+        }
+        // Deduplicate identical or near-identical repeated documents by content prefix.
+        let fingerprint: String = normalized.chars().take(160).collect();
+        if !seen.insert(fingerprint) {
+            continue;
+        }
+        let sep = if combined.is_empty() {
+            ""
+        } else {
+            "\n\n---\n\n"
+        };
+        let remaining = max_chars.saturating_sub(combined.chars().count() + sep.len());
+        if remaining == 0 {
+            break;
+        }
+        combined.push_str(sep);
+        let snippet: String = text.chars().take(remaining).collect();
+        combined.push_str(&snippet);
+        kept += 1;
+    }
+
+    combined
+}
+
 pub async fn get_r2r_results(url: &str, query: &str) -> anyhow::Result<String> {
     let user = env::var("R2R_USER")?;
     let pwd = env::var("R2R_PWD")?;
 
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(5))
+        .timeout(std::time::Duration::from_secs(12))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
 
     // 1. Login to get token
     let login_url = build_r2r_login_url(url);
@@ -111,8 +158,11 @@ pub async fn get_r2r_results(url: &str, query: &str) -> anyhow::Result<String> {
             "stream": false,
             "search_settings": {
                 "use_vector_search": true,
+                "graph_settings": {
+                    "enabled": false
+                },
                 "search_filters": {},
-                "search_limit": 3
+                "search_limit": 4
             }
         }))
         .send()
@@ -137,18 +187,11 @@ pub async fn get_r2r_results(url: &str, query: &str) -> anyhow::Result<String> {
         )
     })?;
 
-    // 3. Process search results
-    let mut combined_results = String::new();
-    if let Some(chunks) = search_data["results"]["chunk_search_results"].as_array() {
-        for chunk in chunks {
-            if let Some(text) = chunk["text"].as_str() {
-                if !combined_results.is_empty() {
-                    combined_results.push_str("\n\n---\n\n");
-                }
-                combined_results.push_str(text);
-            }
-        }
-    }
+    // 3. Process, deduplicate, and cap search results for low-latency synthesis
+    let mut combined_results = search_data["results"]["chunk_search_results"]
+        .as_array()
+        .map(|chunks| dedupe_and_cap_chunks(chunks, 3, 3500))
+        .unwrap_or_default();
 
     if combined_results.is_empty() {
         combined_results = "No internal r2r result found".to_string();
@@ -214,5 +257,21 @@ mod tests {
 
         let other_err = R2RError::Other("custom failure".to_string());
         assert_eq!(other_err.to_string(), "Other error: custom failure");
+    }
+
+    #[test]
+    fn test_dedupe_and_cap_chunks_removes_duplicates_and_caps() {
+        let chunks = vec![
+            json!({"text": "Alpha   doc body"}),
+            json!({"text": "Alpha doc body"}),
+            json!({"text": "Beta doc body with extra details"}),
+        ];
+        let out = dedupe_and_cap_chunks(&chunks, 3, 3500);
+        assert_eq!(out.matches("Alpha").count(), 1);
+        assert!(out.contains("Beta doc body"));
+
+        let capped = dedupe_and_cap_chunks(&chunks, 3, 12);
+        assert!(capped.chars().count() <= 12);
+        assert_eq!(dedupe_and_cap_chunks(&[], 3, 3500), "");
     }
 }
