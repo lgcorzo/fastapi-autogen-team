@@ -69,3 +69,5 @@ spec:
                   key: LITELLM_API_KEY
             - name: LITELLM_BASE_URL
               value: "http://litellm.llm-apps.svc.cluster.local/v1"
+            - name: LLM_MODEL
+              value: "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b"
