@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
         - name: rust-agent-team
-          image: lgcorzo/rust-agent-team:main@sha256:35355123defbddbf30e2f738b77438fb9013aba35f54a3a170baa533e9de4800
+          image: lgcorzo/rust-agent-team:main@sha256:69451fba72f1deb59efdfd28e4c306abb146e8e80be36449e569832f29bd174b
           imagePullPolicy: Always
           ports:
             - containerPort: 4100
