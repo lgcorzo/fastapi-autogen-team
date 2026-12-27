@@ -202,7 +202,7 @@ impl AgentTeam {
             let q = actual_query.to_string();
             search_tasks.push(async move {
                 tracing::info!("Executing {} search for: {}", tool_tag, q);
-                match searcher.prompt(q).await {
+                match searcher.prompt(q).max_turns(3).await {
                     Ok(res) => res,
                     Err(e) => format!("{} search error: {}", tool_tag, e),
                 }
@@ -409,7 +409,7 @@ impl AgentTeam {
                 };
 
                 tracing::info!("Executing {} search for: {}", tool_tag, actual_query);
-                let res = match searcher.prompt(actual_query.to_string()).await {
+                let res = match searcher.prompt(actual_query.to_string()).max_turns(3).await {
                     Ok(r) => r,
                     Err(e) => format!("{} search error: {}", tool_tag, e),
                 };
