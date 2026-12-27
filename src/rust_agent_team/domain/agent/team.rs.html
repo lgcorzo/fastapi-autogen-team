@@ -202,7 +202,7 @@
 <a href=#202 id=202 data-nosnippet>202</a>            <span class="kw">let </span>q = actual_query.to_string();
 <a href=#203 id=203 data-nosnippet>203</a>            search_tasks.push(<span class="kw">async move </span>{
 <a href=#204 id=204 data-nosnippet>204</a>                <span class="macro">tracing::info!</span>(<span class="string">"Executing {} search for: {}"</span>, tool_tag, q);
-<a href=#205 id=205 data-nosnippet>205</a>                <span class="kw">match </span>searcher.prompt(q).<span class="kw">await </span>{
+<a href=#205 id=205 data-nosnippet>205</a>                <span class="kw">match </span>searcher.prompt(q).max_turns(<span class="number">3</span>).<span class="kw">await </span>{
 <a href=#206 id=206 data-nosnippet>206</a>                    <span class="prelude-val">Ok</span>(res) =&gt; res,
 <a href=#207 id=207 data-nosnippet>207</a>                    <span class="prelude-val">Err</span>(e) =&gt; <span class="macro">format!</span>(<span class="string">"{} search error: {}"</span>, tool_tag, e),
 <a href=#208 id=208 data-nosnippet>208</a>                }
@@ -409,7 +409,7 @@
 <a href=#409 id=409 data-nosnippet>409</a>                };
 <a href=#410 id=410 data-nosnippet>410</a>
 <a href=#411 id=411 data-nosnippet>411</a>                <span class="macro">tracing::info!</span>(<span class="string">"Executing {} search for: {}"</span>, tool_tag, actual_query);
-<a href=#412 id=412 data-nosnippet>412</a>                <span class="kw">let </span>res = <span class="kw">match </span>searcher.prompt(actual_query.to_string()).<span class="kw">await </span>{
+<a href=#412 id=412 data-nosnippet>412</a>                <span class="kw">let </span>res = <span class="kw">match </span>searcher.prompt(actual_query.to_string()).max_turns(<span class="number">3</span>).<span class="kw">await </span>{
 <a href=#413 id=413 data-nosnippet>413</a>                    <span class="prelude-val">Ok</span>(r) =&gt; r,
 <a href=#414 id=414 data-nosnippet>414</a>                    <span class="prelude-val">Err</span>(e) =&gt; <span class="macro">format!</span>(<span class="string">"{} search error: {}"</span>, tool_tag, e),
 <a href=#415 id=415 data-nosnippet>415</a>                };
