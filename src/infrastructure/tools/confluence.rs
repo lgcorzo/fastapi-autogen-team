@@ -53,6 +53,15 @@ impl Tool for ConfluenceTool {
     }
 }
 
+pub fn build_confluence_search_url(base_url: &str) -> String {
+    let trimmed = base_url.trim_end_matches('/');
+    if trimmed.ends_with("/wiki") {
+        format!("{}/rest/api/content/search", trimmed)
+    } else {
+        format!("{}/wiki/rest/api/content/search", trimmed)
+    }
+}
+
 pub async fn get_confluence_results(url: &str, query: &str) -> anyhow::Result<String> {
     let user = env::var("JIRA_USERNAME")?;
     let token = env::var("JIRA_API_TOKEN")?;
@@ -67,11 +76,7 @@ pub async fn get_confluence_results(url: &str, query: &str) -> anyhow::Result<St
     );
 
     let base_url = url.trim_end_matches('/');
-    let search_url = if base_url.ends_with("/wiki") {
-        format!("{}/rest/api/content/search", base_url)
-    } else {
-        format!("{}/wiki/rest/api/content/search", base_url)
-    };
+    let search_url = build_confluence_search_url(url);
 
     let res = client
         .get(&search_url)
@@ -133,5 +138,37 @@ mod tests {
 
         let other_err = ConfluenceError::Other("unexpected failure".to_string());
         assert_eq!(other_err.to_string(), "Other error: unexpected failure");
+    }
+
+    #[test]
+    fn test_build_confluence_search_url_plain_base() {
+        assert_eq!(
+            build_confluence_search_url("https://example.atlassian.net"),
+            "https://example.atlassian.net/wiki/rest/api/content/search"
+        );
+    }
+
+    #[test]
+    fn test_build_confluence_search_url_trailing_slash() {
+        assert_eq!(
+            build_confluence_search_url("https://example.atlassian.net/"),
+            "https://example.atlassian.net/wiki/rest/api/content/search"
+        );
+    }
+
+    #[test]
+    fn test_build_confluence_search_url_ending_with_wiki() {
+        assert_eq!(
+            build_confluence_search_url("https://example.atlassian.net/wiki"),
+            "https://example.atlassian.net/wiki/rest/api/content/search"
+        );
+    }
+
+    #[test]
+    fn test_build_confluence_search_url_ending_with_wiki_slash() {
+        assert_eq!(
+            build_confluence_search_url("https://example.atlassian.net/wiki/"),
+            "https://example.atlassian.net/wiki/rest/api/content/search"
+        );
     }
 }
