@@ -24,10 +24,7 @@ spec:
             - containerPort: 4100
           env:
             - name: DEFAULT_OTEL_ENDPOINT
-              valueFrom:
-                secretKeyRef:
-                  name: fastapi-autogen-secrets
-                  key: DEFAULT_OTEL_ENDPOINT
+              value: "http://tempo.monitoring.svc.cluster.local:4318/v1/traces"
             - name: DEFAULT_HOST
               value: "0.0.0.0"
             - name: JIRA_API_TOKEN
