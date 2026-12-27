@@ -30,6 +30,19 @@ pub fn security_headers() -> Vec<SetResponseHeaderLayer<HeaderValue>> {
     ]
 }
 
+pub fn parse_allowed_origins(raw: &str) -> Vec<HeaderValue> {
+    raw.split(',')
+        .filter_map(|s| {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                trimmed.parse::<HeaderValue>().ok()
+            }
+        })
+        .collect()
+}
+
 pub fn cors_layer() -> Option<CorsLayer> {
     if let Ok(origins_str) = env::var("ALLOWED_ORIGINS") {
         if !origins_str.trim().is_empty() {
@@ -40,17 +53,7 @@ pub fn cors_layer() -> Option<CorsLayer> {
             let cors = if origins_str == "*" {
                 cors.allow_origin(tower_http::cors::Any)
             } else {
-                let origins = origins_str
-                    .split(',')
-                    .filter_map(|s| {
-                        let trimmed = s.trim();
-                        if trimmed.is_empty() {
-                            None
-                        } else {
-                            trimmed.parse::<HeaderValue>().ok()
-                        }
-                    })
-                    .collect::<Vec<_>>();
+                let origins = parse_allowed_origins(&origins_str);
 
                 if origins.is_empty() {
                     return None;
@@ -77,6 +80,39 @@ mod tests {
     use tower::ServiceExt;
 
     static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn parse_allowed_origins_returns_empty_for_empty_or_whitespace() {
+        assert!(parse_allowed_origins("").is_empty());
+        assert!(parse_allowed_origins("   \t\n  ").is_empty());
+        assert!(parse_allowed_origins(", , ,").is_empty());
+    }
+
+    #[test]
+    fn parse_allowed_origins_parses_comma_separated_values_with_whitespace() {
+        let origins = parse_allowed_origins("  https://a.example.com ,  https://b.example.com , ");
+        assert_eq!(
+            origins,
+            vec![
+                HeaderValue::from_static("https://a.example.com"),
+                HeaderValue::from_static("https://b.example.com"),
+            ]
+        );
+    }
+
+    #[test]
+    fn parse_allowed_origins_skips_invalid_header_values() {
+        let origins = parse_allowed_origins(
+            "https://valid.example.com, https://bad\norigin.example.com, https://also-valid.example.com",
+        );
+        assert_eq!(
+            origins,
+            vec![
+                HeaderValue::from_static("https://valid.example.com"),
+                HeaderValue::from_static("https://also-valid.example.com"),
+            ]
+        );
+    }
 
     #[tokio::test]
     async fn security_headers_sets_all_five_headers() {
