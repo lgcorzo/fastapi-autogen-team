@@ -54,6 +54,10 @@ impl Tool for R2RTool {
     }
 }
 
+pub fn build_r2r_login_url(base_url: &str) -> String {
+    format!("{}/v3/users/login", base_url.trim_end_matches('/'))
+}
+
 pub async fn get_r2r_results(url: &str, query: &str) -> anyhow::Result<String> {
     let user = env::var("R2R_USER")?;
     let pwd = env::var("R2R_PWD")?;
@@ -61,7 +65,7 @@ pub async fn get_r2r_results(url: &str, query: &str) -> anyhow::Result<String> {
     let client = reqwest::Client::new();
 
     // 1. Login to get token
-    let login_url = format!("{}/v3/users/login", url.trim_end_matches('/'));
+    let login_url = build_r2r_login_url(url);
     let login_res = client
         .post(&login_url)
         .form(&[("username", &user), ("password", &pwd)])
@@ -156,6 +160,30 @@ pub async fn get_r2r_results(url: &str, query: &str) -> anyhow::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_build_r2r_login_url_plain() {
+        assert_eq!(
+            build_r2r_login_url("http://r2r:7272"),
+            "http://r2r:7272/v3/users/login"
+        );
+    }
+
+    #[test]
+    fn test_build_r2r_login_url_single_trailing_slash() {
+        assert_eq!(
+            build_r2r_login_url("http://r2r:7272/"),
+            "http://r2r:7272/v3/users/login"
+        );
+    }
+
+    #[test]
+    fn test_build_r2r_login_url_multiple_trailing_slashes() {
+        assert_eq!(
+            build_r2r_login_url("http://r2r:7272///"),
+            "http://r2r:7272/v3/users/login"
+        );
+    }
 
     #[test]
     fn test_r2r_args_deserialization() {
