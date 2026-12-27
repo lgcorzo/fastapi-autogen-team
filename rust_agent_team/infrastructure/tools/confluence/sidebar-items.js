@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["ConfluenceError"],"fn":["get_confluence_results"],"struct":["ConfluenceArgs","ConfluenceTool"]};
+window.SIDEBAR_ITEMS = {"enum":["ConfluenceError"],"fn":["build_confluence_search_url","get_confluence_results"],"struct":["ConfluenceArgs","ConfluenceTool"]};
