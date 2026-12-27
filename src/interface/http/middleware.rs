@@ -43,6 +43,10 @@ pub fn parse_allowed_origins(raw: &str) -> Vec<HeaderValue> {
         .collect()
 }
 
+pub fn is_wildcard_origin(raw: &str) -> bool {
+    raw.trim() == "*"
+}
+
 pub fn cors_layer() -> Option<CorsLayer> {
     if let Ok(origins_str) = env::var("ALLOWED_ORIGINS") {
         if !origins_str.trim().is_empty() {
@@ -50,7 +54,7 @@ pub fn cors_layer() -> Option<CorsLayer> {
                 .allow_methods(tower_http::cors::Any)
                 .allow_headers(tower_http::cors::Any);
 
-            let cors = if origins_str == "*" {
+            let cors = if is_wildcard_origin(&origins_str) {
                 cors.allow_origin(tower_http::cors::Any)
             } else {
                 let origins = parse_allowed_origins(&origins_str);
@@ -80,6 +84,14 @@ mod tests {
     use tower::ServiceExt;
 
     static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn is_wildcard_origin_detects_wildcard() {
+        assert!(is_wildcard_origin("*"));
+        assert!(is_wildcard_origin(" * "));
+        assert!(!is_wildcard_origin(""));
+        assert!(!is_wildcard_origin("https://a.example.com"));
+    }
 
     #[test]
     fn parse_allowed_origins_returns_empty_for_empty_or_whitespace() {
