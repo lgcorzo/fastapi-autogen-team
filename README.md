@@ -4,7 +4,7 @@
 
 Native Rust (`Axum` + `Rig`) microservice exposing OpenAI-compatible streaming SSE endpoints for multi-agent squads (`Planner`, `Searcher`, `QA`) integrated with R2R and LiteLLM.
 
-**Status (`checked 2026-12-05`):** `CI tested` / `Live observed` on lab cluster · No third-party certification is claimed.
+**Status (`checked 2026-12-29`):** `CI tested` / `Live observed` on lab cluster · No third-party certification is claimed.
 
 ## What / Why / Status
 - **What:** A Rust HTTP/SSE service (`rust-agent-team`) implementing `Planner` -> `Searcher` (R2R) -> `QA` streaming responses.
@@ -40,7 +40,7 @@ cargo test --quiet
 
 ## Limitations & Non-Goals
 - Repository name (`fastapi-autogen-team`) is retained for historical URL stability; the runtime implementation is native Rust (`Axum` + `Rig`).
-- `LICENSE` retains `Copyright (c) 2024 Linea Labs, Inc.` (MIT) pending owner review.
+- Provenance & Copyright: preserves `Copyright (c) 2024 Linea Labs, Inc.` alongside `Copyright (c) 2024-2026 Luis Galo Corzo (lgcorzo)` in [`LICENSE`](LICENSE); see [`FORK_NOTICE.md`](FORK_NOTICE.md).
 
 ## License
 MIT License ([`LICENSE`](LICENSE)).
