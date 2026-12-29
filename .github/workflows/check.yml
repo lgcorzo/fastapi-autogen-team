@@ -38,5 +38,5 @@ jobs:
       - name: Clippy Lint
         run: cargo clippy --all-targets -- -D warnings
       - name: Run Mocked Tests
-        run: cargo test --test unit_tests --test integration_tests
+        run: cargo test --lib --bins --test unit_tests --test integration_tests
 
