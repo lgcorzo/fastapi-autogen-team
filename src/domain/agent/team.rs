@@ -3,7 +3,7 @@ use crate::infrastructure::tools::confluence::ConfluenceTool;
 use crate::infrastructure::tools::jira::JiraTool;
 use crate::infrastructure::tools::r2r::R2RTool;
 use async_stream::stream;
-use futures::{future::join_all, Stream, StreamExt};
+use futures::{future::join_all, stream::FuturesUnordered, Stream, StreamExt};
 use rig::agent::MultiTurnStreamItem;
 use rig::client::CompletionClient;
 use rig::completion::Prompt;
@@ -389,17 +389,21 @@ impl AgentTeam {
                 .tool(R2RTool).build();
 
             let mut all_results = String::new();
-            for (i, query_line) in query_lines.iter().enumerate() {
+            let mut search_futs = FuturesUnordered::new();
+            for query_line in query_lines.iter() {
                 let trimmed = query_line.trim().to_string();
 
                 let (tool_tag, actual_query) = if trimmed.starts_with("[JIRA]") {
-                    ("JIRA", trimmed.trim_start_matches("[JIRA]").trim())
+                    ("JIRA", trimmed.trim_start_matches("[JIRA]").trim().to_string())
                 } else if trimmed.starts_with("[CONFLUENCE]") {
-                    ("CONFLUENCE", trimmed.trim_start_matches("[CONFLUENCE]").trim())
+                    (
+                        "CONFLUENCE",
+                        trimmed.trim_start_matches("[CONFLUENCE]").trim().to_string(),
+                    )
                 } else if trimmed.starts_with("[R2R]") {
-                    ("R2R", trimmed.trim_start_matches("[R2R]").trim())
+                    ("R2R", trimmed.trim_start_matches("[R2R]").trim().to_string())
                 } else {
-                    ("R2R", trimmed.as_str()) // Default to R2R if no tag
+                    ("R2R", trimmed) // Default to R2R if no tag
                 };
 
                 let searcher = match tool_tag {
@@ -409,18 +413,25 @@ impl AgentTeam {
                 };
 
                 tracing::info!("Executing {} search for: {}", tool_tag, actual_query);
-                let res = match searcher.prompt(actual_query.to_string()).max_turns(3).await {
-                    Ok(r) => r,
-                    Err(e) => format!("{} search error: {}", tool_tag, e),
-                };
+                search_futs.push(async move {
+                    let res = match searcher.prompt(actual_query).max_turns(3).await {
+                        Ok(r) => r,
+                        Err(e) => format!("{} search error: {}", tool_tag, e),
+                    };
+                    (tool_tag, res)
+                });
+            }
 
+            let mut completed = 0usize;
+            while let Some((tool_tag, res)) = search_futs.next().await {
+                completed += 1;
                 all_results.push_str(&res);
                 all_results.push_str("\n---\n");
 
-                // Yield progress for each completed search
+                // Yield progress as each parallel search completes
                 yield Ok::<AgentEvent, anyhow::Error>(AgentEvent::Progress {
                     stage: "searcher".to_string(),
-                    message: format!("{} search {}/{} completed", tool_tag, i + 1, query_count),
+                    message: format!("{} search {}/{} completed", tool_tag, completed, query_count),
                 });
             }
 
