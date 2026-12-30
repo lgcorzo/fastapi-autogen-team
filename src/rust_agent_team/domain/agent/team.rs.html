@@ -3,7 +3,7 @@
 <a href=#3 id=3 data-nosnippet>3</a><span class="kw">use </span><span class="kw">crate</span>::infrastructure::tools::jira::JiraTool;
 <a href=#4 id=4 data-nosnippet>4</a><span class="kw">use </span><span class="kw">crate</span>::infrastructure::tools::r2r::R2RTool;
 <a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>async_stream::stream;
-<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>futures::{future::join_all, Stream, StreamExt};
+<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>futures::{future::join_all, stream::FuturesUnordered, Stream, StreamExt};
 <a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>rig::agent::MultiTurnStreamItem;
 <a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>rig::client::CompletionClient;
 <a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span>rig::completion::Prompt;
@@ -389,100 +389,111 @@
 <a href=#389 id=389 data-nosnippet>389</a>                .tool(R2RTool).build();
 <a href=#390 id=390 data-nosnippet>390</a>
 <a href=#391 id=391 data-nosnippet>391</a>            <span class="kw">let </span><span class="kw-2">mut </span>all_results = String::new();
-<a href=#392 id=392 data-nosnippet>392</a>            <span class="kw">for </span>(i, query_line) <span class="kw">in </span>query_lines.iter().enumerate() {
-<a href=#393 id=393 data-nosnippet>393</a>                <span class="kw">let </span>trimmed = query_line.trim().to_string();
-<a href=#394 id=394 data-nosnippet>394</a>
-<a href=#395 id=395 data-nosnippet>395</a>                <span class="kw">let </span>(tool_tag, actual_query) = <span class="kw">if </span>trimmed.starts_with(<span class="string">"[JIRA]"</span>) {
-<a href=#396 id=396 data-nosnippet>396</a>                    (<span class="string">"JIRA"</span>, trimmed.trim_start_matches(<span class="string">"[JIRA]"</span>).trim())
-<a href=#397 id=397 data-nosnippet>397</a>                } <span class="kw">else if </span>trimmed.starts_with(<span class="string">"[CONFLUENCE]"</span>) {
-<a href=#398 id=398 data-nosnippet>398</a>                    (<span class="string">"CONFLUENCE"</span>, trimmed.trim_start_matches(<span class="string">"[CONFLUENCE]"</span>).trim())
-<a href=#399 id=399 data-nosnippet>399</a>                } <span class="kw">else if </span>trimmed.starts_with(<span class="string">"[R2R]"</span>) {
-<a href=#400 id=400 data-nosnippet>400</a>                    (<span class="string">"R2R"</span>, trimmed.trim_start_matches(<span class="string">"[R2R]"</span>).trim())
-<a href=#401 id=401 data-nosnippet>401</a>                } <span class="kw">else </span>{
-<a href=#402 id=402 data-nosnippet>402</a>                    (<span class="string">"R2R"</span>, trimmed.as_str()) <span class="comment">// Default to R2R if no tag
-<a href=#403 id=403 data-nosnippet>403</a>                </span>};
-<a href=#404 id=404 data-nosnippet>404</a>
-<a href=#405 id=405 data-nosnippet>405</a>                <span class="kw">let </span>searcher = <span class="kw">match </span>tool_tag {
-<a href=#406 id=406 data-nosnippet>406</a>                    <span class="string">"JIRA" </span>=&gt; jira_searcher.clone(),
-<a href=#407 id=407 data-nosnippet>407</a>                    <span class="string">"CONFLUENCE" </span>=&gt; confluence_searcher.clone(),
-<a href=#408 id=408 data-nosnippet>408</a>                    <span class="kw">_ </span>=&gt; r2r_searcher.clone(),
-<a href=#409 id=409 data-nosnippet>409</a>                };
-<a href=#410 id=410 data-nosnippet>410</a>
-<a href=#411 id=411 data-nosnippet>411</a>                <span class="macro">tracing::info!</span>(<span class="string">"Executing {} search for: {}"</span>, tool_tag, actual_query);
-<a href=#412 id=412 data-nosnippet>412</a>                <span class="kw">let </span>res = <span class="kw">match </span>searcher.prompt(actual_query.to_string()).max_turns(<span class="number">3</span>).<span class="kw">await </span>{
-<a href=#413 id=413 data-nosnippet>413</a>                    <span class="prelude-val">Ok</span>(r) =&gt; r,
-<a href=#414 id=414 data-nosnippet>414</a>                    <span class="prelude-val">Err</span>(e) =&gt; <span class="macro">format!</span>(<span class="string">"{} search error: {}"</span>, tool_tag, e),
-<a href=#415 id=415 data-nosnippet>415</a>                };
-<a href=#416 id=416 data-nosnippet>416</a>
-<a href=#417 id=417 data-nosnippet>417</a>                all_results.push_str(<span class="kw-2">&amp;</span>res);
-<a href=#418 id=418 data-nosnippet>418</a>                all_results.push_str(<span class="string">"\n---\n"</span>);
-<a href=#419 id=419 data-nosnippet>419</a>
-<a href=#420 id=420 data-nosnippet>420</a>                <span class="comment">// Yield progress for each completed search
-<a href=#421 id=421 data-nosnippet>421</a>                </span><span class="kw">yield </span><span class="prelude-val">Ok</span>::&lt;AgentEvent, anyhow::Error&gt;(AgentEvent::Progress {
-<a href=#422 id=422 data-nosnippet>422</a>                    stage: <span class="string">"searcher"</span>.to_string(),
-<a href=#423 id=423 data-nosnippet>423</a>                    message: <span class="macro">format!</span>(<span class="string">"{} search {}/{} completed"</span>, tool_tag, i + <span class="number">1</span>, query_count),
-<a href=#424 id=424 data-nosnippet>424</a>                });
-<a href=#425 id=425 data-nosnippet>425</a>            }
-<a href=#426 id=426 data-nosnippet>426</a>
-<a href=#427 id=427 data-nosnippet>427</a>            <span class="comment">// 3. QA Agent: Final Synthesis (Streaming)
-<a href=#428 id=428 data-nosnippet>428</a>            </span><span class="kw">let </span>qa_preamble = <span class="macro">format!</span>(
-<a href=#429 id=429 data-nosnippet>429</a>                <span class="string">"You are the Quality Assurance agent. Synthesize the search results into a helpful final \
-<a href=#430 id=430 data-nosnippet>430</a>                 response. You MUST reply in the language identified as: {}. \
-<a href=#431 id=431 data-nosnippet>431</a>                 Even if the search results are in English, your final response MUST be translated to {}. \
-<a href=#432 id=432 data-nosnippet>432</a>                 Always provide a helpful answer based on the search results provided. \
-<a href=#433 id=433 data-nosnippet>433</a>                 If no relevant information was found, state it clearly."</span>,
-<a href=#434 id=434 data-nosnippet>434</a>                detected_language, detected_language
-<a href=#435 id=435 data-nosnippet>435</a>            );
-<a href=#436 id=436 data-nosnippet>436</a>
-<a href=#437 id=437 data-nosnippet>437</a>            <span class="kw">let </span>qa = client
-<a href=#438 id=438 data-nosnippet>438</a>                .agent(llm_model())
-<a href=#439 id=439 data-nosnippet>439</a>                .preamble(<span class="kw-2">&amp;</span>qa_preamble)
-<a href=#440 id=440 data-nosnippet>440</a>                .default_max_turns(<span class="number">5</span>)
-<a href=#441 id=441 data-nosnippet>441</a>                .build();
-<a href=#442 id=442 data-nosnippet>442</a>
-<a href=#443 id=443 data-nosnippet>443</a>            <span class="kw">let </span><span class="kw-2">mut </span>qa_raw_stream = qa.stream_prompt(<span class="macro">format!</span>(
-<a href=#444 id=444 data-nosnippet>444</a>                <span class="string">"Original User Query: {}\n\nSearch Results (in English):\n{}"</span>,
-<a href=#445 id=445 data-nosnippet>445</a>                last_message, all_results
-<a href=#446 id=446 data-nosnippet>446</a>            )).<span class="kw">await</span>;
+<a href=#392 id=392 data-nosnippet>392</a>            <span class="kw">let </span><span class="kw-2">mut </span>search_futs = FuturesUnordered::new();
+<a href=#393 id=393 data-nosnippet>393</a>            <span class="kw">for </span>query_line <span class="kw">in </span>query_lines.iter() {
+<a href=#394 id=394 data-nosnippet>394</a>                <span class="kw">let </span>trimmed = query_line.trim().to_string();
+<a href=#395 id=395 data-nosnippet>395</a>
+<a href=#396 id=396 data-nosnippet>396</a>                <span class="kw">let </span>(tool_tag, actual_query) = <span class="kw">if </span>trimmed.starts_with(<span class="string">"[JIRA]"</span>) {
+<a href=#397 id=397 data-nosnippet>397</a>                    (<span class="string">"JIRA"</span>, trimmed.trim_start_matches(<span class="string">"[JIRA]"</span>).trim().to_string())
+<a href=#398 id=398 data-nosnippet>398</a>                } <span class="kw">else if </span>trimmed.starts_with(<span class="string">"[CONFLUENCE]"</span>) {
+<a href=#399 id=399 data-nosnippet>399</a>                    (
+<a href=#400 id=400 data-nosnippet>400</a>                        <span class="string">"CONFLUENCE"</span>,
+<a href=#401 id=401 data-nosnippet>401</a>                        trimmed.trim_start_matches(<span class="string">"[CONFLUENCE]"</span>).trim().to_string(),
+<a href=#402 id=402 data-nosnippet>402</a>                    )
+<a href=#403 id=403 data-nosnippet>403</a>                } <span class="kw">else if </span>trimmed.starts_with(<span class="string">"[R2R]"</span>) {
+<a href=#404 id=404 data-nosnippet>404</a>                    (<span class="string">"R2R"</span>, trimmed.trim_start_matches(<span class="string">"[R2R]"</span>).trim().to_string())
+<a href=#405 id=405 data-nosnippet>405</a>                } <span class="kw">else </span>{
+<a href=#406 id=406 data-nosnippet>406</a>                    (<span class="string">"R2R"</span>, trimmed) <span class="comment">// Default to R2R if no tag
+<a href=#407 id=407 data-nosnippet>407</a>                </span>};
+<a href=#408 id=408 data-nosnippet>408</a>
+<a href=#409 id=409 data-nosnippet>409</a>                <span class="kw">let </span>searcher = <span class="kw">match </span>tool_tag {
+<a href=#410 id=410 data-nosnippet>410</a>                    <span class="string">"JIRA" </span>=&gt; jira_searcher.clone(),
+<a href=#411 id=411 data-nosnippet>411</a>                    <span class="string">"CONFLUENCE" </span>=&gt; confluence_searcher.clone(),
+<a href=#412 id=412 data-nosnippet>412</a>                    <span class="kw">_ </span>=&gt; r2r_searcher.clone(),
+<a href=#413 id=413 data-nosnippet>413</a>                };
+<a href=#414 id=414 data-nosnippet>414</a>
+<a href=#415 id=415 data-nosnippet>415</a>                <span class="macro">tracing::info!</span>(<span class="string">"Executing {} search for: {}"</span>, tool_tag, actual_query);
+<a href=#416 id=416 data-nosnippet>416</a>                search_futs.push(<span class="kw">async move </span>{
+<a href=#417 id=417 data-nosnippet>417</a>                    <span class="kw">let </span>res = <span class="kw">match </span>searcher.prompt(actual_query).max_turns(<span class="number">3</span>).<span class="kw">await </span>{
+<a href=#418 id=418 data-nosnippet>418</a>                        <span class="prelude-val">Ok</span>(r) =&gt; r,
+<a href=#419 id=419 data-nosnippet>419</a>                        <span class="prelude-val">Err</span>(e) =&gt; <span class="macro">format!</span>(<span class="string">"{} search error: {}"</span>, tool_tag, e),
+<a href=#420 id=420 data-nosnippet>420</a>                    };
+<a href=#421 id=421 data-nosnippet>421</a>                    (tool_tag, res)
+<a href=#422 id=422 data-nosnippet>422</a>                });
+<a href=#423 id=423 data-nosnippet>423</a>            }
+<a href=#424 id=424 data-nosnippet>424</a>
+<a href=#425 id=425 data-nosnippet>425</a>            <span class="kw">let </span><span class="kw-2">mut </span>completed = <span class="number">0usize</span>;
+<a href=#426 id=426 data-nosnippet>426</a>            <span class="kw">while let </span><span class="prelude-val">Some</span>((tool_tag, res)) = search_futs.next().<span class="kw">await </span>{
+<a href=#427 id=427 data-nosnippet>427</a>                completed += <span class="number">1</span>;
+<a href=#428 id=428 data-nosnippet>428</a>                all_results.push_str(<span class="kw-2">&amp;</span>res);
+<a href=#429 id=429 data-nosnippet>429</a>                all_results.push_str(<span class="string">"\n---\n"</span>);
+<a href=#430 id=430 data-nosnippet>430</a>
+<a href=#431 id=431 data-nosnippet>431</a>                <span class="comment">// Yield progress as each parallel search completes
+<a href=#432 id=432 data-nosnippet>432</a>                </span><span class="kw">yield </span><span class="prelude-val">Ok</span>::&lt;AgentEvent, anyhow::Error&gt;(AgentEvent::Progress {
+<a href=#433 id=433 data-nosnippet>433</a>                    stage: <span class="string">"searcher"</span>.to_string(),
+<a href=#434 id=434 data-nosnippet>434</a>                    message: <span class="macro">format!</span>(<span class="string">"{} search {}/{} completed"</span>, tool_tag, completed, query_count),
+<a href=#435 id=435 data-nosnippet>435</a>                });
+<a href=#436 id=436 data-nosnippet>436</a>            }
+<a href=#437 id=437 data-nosnippet>437</a>
+<a href=#438 id=438 data-nosnippet>438</a>            <span class="comment">// 3. QA Agent: Final Synthesis (Streaming)
+<a href=#439 id=439 data-nosnippet>439</a>            </span><span class="kw">let </span>qa_preamble = <span class="macro">format!</span>(
+<a href=#440 id=440 data-nosnippet>440</a>                <span class="string">"You are the Quality Assurance agent. Synthesize the search results into a helpful final \
+<a href=#441 id=441 data-nosnippet>441</a>                 response. You MUST reply in the language identified as: {}. \
+<a href=#442 id=442 data-nosnippet>442</a>                 Even if the search results are in English, your final response MUST be translated to {}. \
+<a href=#443 id=443 data-nosnippet>443</a>                 Always provide a helpful answer based on the search results provided. \
+<a href=#444 id=444 data-nosnippet>444</a>                 If no relevant information was found, state it clearly."</span>,
+<a href=#445 id=445 data-nosnippet>445</a>                detected_language, detected_language
+<a href=#446 id=446 data-nosnippet>446</a>            );
 <a href=#447 id=447 data-nosnippet>447</a>
-<a href=#448 id=448 data-nosnippet>448</a>            <span class="kw">while let </span><span class="prelude-val">Some</span>(res) = qa_raw_stream.next().<span class="kw">await </span>{
-<a href=#449 id=449 data-nosnippet>449</a>                <span class="kw">match </span>res {
-<a href=#450 id=450 data-nosnippet>450</a>                    <span class="prelude-val">Ok</span>(MultiTurnStreamItem::StreamAssistantItem(StreamedAssistantContent::Text(text))) =&gt; {
-<a href=#451 id=451 data-nosnippet>451</a>                        <span class="kw">yield </span><span class="prelude-val">Ok</span>::&lt;AgentEvent, anyhow::Error&gt;(AgentEvent::Delta(text.text));
-<a href=#452 id=452 data-nosnippet>452</a>                    }
-<a href=#453 id=453 data-nosnippet>453</a>                    <span class="prelude-val">Ok</span>(<span class="kw">_</span>) =&gt; {
-<a href=#454 id=454 data-nosnippet>454</a>                        <span class="kw">yield </span><span class="prelude-val">Ok</span>::&lt;AgentEvent, anyhow::Error&gt;(AgentEvent::Delta(String::new()));
-<a href=#455 id=455 data-nosnippet>455</a>                    }
-<a href=#456 id=456 data-nosnippet>456</a>                    <span class="prelude-val">Err</span>(e) =&gt; {
-<a href=#457 id=457 data-nosnippet>457</a>                        <span class="kw">yield </span><span class="prelude-val">Err</span>(<span class="macro">anyhow::anyhow!</span>(<span class="string">"QA stream error: {}"</span>, e));
-<a href=#458 id=458 data-nosnippet>458</a>                    }
-<a href=#459 id=459 data-nosnippet>459</a>                }
-<a href=#460 id=460 data-nosnippet>460</a>            }
-<a href=#461 id=461 data-nosnippet>461</a>
-<a href=#462 id=462 data-nosnippet>462</a>            <span class="kw">yield </span><span class="prelude-val">Ok</span>(AgentEvent::Done);
-<a href=#463 id=463 data-nosnippet>463</a>        };
-<a href=#464 id=464 data-nosnippet>464</a>
-<a href=#465 id=465 data-nosnippet>465</a>        <span class="kw">let </span>pinned_stream: Pin&lt;Box&lt;<span class="kw">dyn </span>Stream&lt;Item = anyhow::Result&lt;AgentEvent&gt;&gt; + Send&gt;&gt; =
-<a href=#466 id=466 data-nosnippet>466</a>            Box::pin(s);
-<a href=#467 id=467 data-nosnippet>467</a>        <span class="prelude-val">Ok</span>(pinned_stream)
-<a href=#468 id=468 data-nosnippet>468</a>    }
-<a href=#469 id=469 data-nosnippet>469</a>
-<a href=#470 id=470 data-nosnippet>470</a>    <span class="kw">pub fn </span>new_mock() -&gt; <span class="self">Self </span>{
-<a href=#471 id=471 data-nosnippet>471</a>        <span class="kw">let </span>client = openai::Client::builder()
-<a href=#472 id=472 data-nosnippet>472</a>            .api_key(<span class="string">"none"</span>)
-<a href=#473 id=473 data-nosnippet>473</a>            .base_url(<span class="string">"http://localhost:0/v1"</span>)
-<a href=#474 id=474 data-nosnippet>474</a>            .build()
-<a href=#475 id=475 data-nosnippet>475</a>            .unwrap();
-<a href=#476 id=476 data-nosnippet>476</a>        <span class="self">Self </span>{ client }
-<a href=#477 id=477 data-nosnippet>477</a>    }
-<a href=#478 id=478 data-nosnippet>478</a>
-<a href=#479 id=479 data-nosnippet>479</a>    <span class="kw">pub fn </span>new_test(base_url: <span class="kw-2">&amp;</span>str) -&gt; <span class="self">Self </span>{
-<a href=#480 id=480 data-nosnippet>480</a>        <span class="kw">let </span>client = openai::Client::builder()
-<a href=#481 id=481 data-nosnippet>481</a>            .api_key(<span class="string">"none"</span>)
-<a href=#482 id=482 data-nosnippet>482</a>            .base_url(base_url)
-<a href=#483 id=483 data-nosnippet>483</a>            .build()
-<a href=#484 id=484 data-nosnippet>484</a>            .unwrap();
-<a href=#485 id=485 data-nosnippet>485</a>        <span class="self">Self </span>{ client }
-<a href=#486 id=486 data-nosnippet>486</a>    }
-<a href=#487 id=487 data-nosnippet>487</a>}
+<a href=#448 id=448 data-nosnippet>448</a>            <span class="kw">let </span>qa = client
+<a href=#449 id=449 data-nosnippet>449</a>                .agent(llm_model())
+<a href=#450 id=450 data-nosnippet>450</a>                .preamble(<span class="kw-2">&amp;</span>qa_preamble)
+<a href=#451 id=451 data-nosnippet>451</a>                .default_max_turns(<span class="number">5</span>)
+<a href=#452 id=452 data-nosnippet>452</a>                .build();
+<a href=#453 id=453 data-nosnippet>453</a>
+<a href=#454 id=454 data-nosnippet>454</a>            <span class="kw">let </span><span class="kw-2">mut </span>qa_raw_stream = qa.stream_prompt(<span class="macro">format!</span>(
+<a href=#455 id=455 data-nosnippet>455</a>                <span class="string">"Original User Query: {}\n\nSearch Results (in English):\n{}"</span>,
+<a href=#456 id=456 data-nosnippet>456</a>                last_message, all_results
+<a href=#457 id=457 data-nosnippet>457</a>            )).<span class="kw">await</span>;
+<a href=#458 id=458 data-nosnippet>458</a>
+<a href=#459 id=459 data-nosnippet>459</a>            <span class="kw">while let </span><span class="prelude-val">Some</span>(res) = qa_raw_stream.next().<span class="kw">await </span>{
+<a href=#460 id=460 data-nosnippet>460</a>                <span class="kw">match </span>res {
+<a href=#461 id=461 data-nosnippet>461</a>                    <span class="prelude-val">Ok</span>(MultiTurnStreamItem::StreamAssistantItem(StreamedAssistantContent::Text(text))) =&gt; {
+<a href=#462 id=462 data-nosnippet>462</a>                        <span class="kw">yield </span><span class="prelude-val">Ok</span>::&lt;AgentEvent, anyhow::Error&gt;(AgentEvent::Delta(text.text));
+<a href=#463 id=463 data-nosnippet>463</a>                    }
+<a href=#464 id=464 data-nosnippet>464</a>                    <span class="prelude-val">Ok</span>(<span class="kw">_</span>) =&gt; {
+<a href=#465 id=465 data-nosnippet>465</a>                        <span class="kw">yield </span><span class="prelude-val">Ok</span>::&lt;AgentEvent, anyhow::Error&gt;(AgentEvent::Delta(String::new()));
+<a href=#466 id=466 data-nosnippet>466</a>                    }
+<a href=#467 id=467 data-nosnippet>467</a>                    <span class="prelude-val">Err</span>(e) =&gt; {
+<a href=#468 id=468 data-nosnippet>468</a>                        <span class="kw">yield </span><span class="prelude-val">Err</span>(<span class="macro">anyhow::anyhow!</span>(<span class="string">"QA stream error: {}"</span>, e));
+<a href=#469 id=469 data-nosnippet>469</a>                    }
+<a href=#470 id=470 data-nosnippet>470</a>                }
+<a href=#471 id=471 data-nosnippet>471</a>            }
+<a href=#472 id=472 data-nosnippet>472</a>
+<a href=#473 id=473 data-nosnippet>473</a>            <span class="kw">yield </span><span class="prelude-val">Ok</span>(AgentEvent::Done);
+<a href=#474 id=474 data-nosnippet>474</a>        };
+<a href=#475 id=475 data-nosnippet>475</a>
+<a href=#476 id=476 data-nosnippet>476</a>        <span class="kw">let </span>pinned_stream: Pin&lt;Box&lt;<span class="kw">dyn </span>Stream&lt;Item = anyhow::Result&lt;AgentEvent&gt;&gt; + Send&gt;&gt; =
+<a href=#477 id=477 data-nosnippet>477</a>            Box::pin(s);
+<a href=#478 id=478 data-nosnippet>478</a>        <span class="prelude-val">Ok</span>(pinned_stream)
+<a href=#479 id=479 data-nosnippet>479</a>    }
+<a href=#480 id=480 data-nosnippet>480</a>
+<a href=#481 id=481 data-nosnippet>481</a>    <span class="kw">pub fn </span>new_mock() -&gt; <span class="self">Self </span>{
+<a href=#482 id=482 data-nosnippet>482</a>        <span class="kw">let </span>client = openai::Client::builder()
+<a href=#483 id=483 data-nosnippet>483</a>            .api_key(<span class="string">"none"</span>)
+<a href=#484 id=484 data-nosnippet>484</a>            .base_url(<span class="string">"http://localhost:0/v1"</span>)
+<a href=#485 id=485 data-nosnippet>485</a>            .build()
+<a href=#486 id=486 data-nosnippet>486</a>            .unwrap();
+<a href=#487 id=487 data-nosnippet>487</a>        <span class="self">Self </span>{ client }
+<a href=#488 id=488 data-nosnippet>488</a>    }
+<a href=#489 id=489 data-nosnippet>489</a>
+<a href=#490 id=490 data-nosnippet>490</a>    <span class="kw">pub fn </span>new_test(base_url: <span class="kw-2">&amp;</span>str) -&gt; <span class="self">Self </span>{
+<a href=#491 id=491 data-nosnippet>491</a>        <span class="kw">let </span>client = openai::Client::builder()
+<a href=#492 id=492 data-nosnippet>492</a>            .api_key(<span class="string">"none"</span>)
+<a href=#493 id=493 data-nosnippet>493</a>            .base_url(base_url)
+<a href=#494 id=494 data-nosnippet>494</a>            .build()
+<a href=#495 id=495 data-nosnippet>495</a>            .unwrap();
+<a href=#496 id=496 data-nosnippet>496</a>        <span class="self">Self </span>{ client }
+<a href=#497 id=497 data-nosnippet>497</a>    }
+<a href=#498 id=498 data-nosnippet>498</a>}
 </code></pre></div></section></main></body></html>
