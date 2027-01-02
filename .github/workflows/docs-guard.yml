@@ -1,0 +1,23 @@
+name: Docs Guard
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "README.md"
+      - "DARK_GRAVITY_MANIFEST.md"
+      - "AGENTS.md"
+      - "REPOSITORIES.md"
+      - "wiki/**"
+  workflow_dispatch:
+
+concurrency:
+  group: "docs-guard-${{ github.ref }}"
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  doc-guard:
+    uses: lgcorzo/lgcorzo.github.io/.github/workflows/_reusable-doc-guard.yml@main

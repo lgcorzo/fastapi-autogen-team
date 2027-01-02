@@ -1,4 +1,6 @@
-# ⚙️ Rust Agent Team Team
+# ⚙️ Rust Agent Team
+
+> **Documentation surfaces:** `wiki/` is the canonical documentation source (mirrored one-way to GitHub Wiki); `openwiki/` is on-demand AST module reference; `docs/audit/` holds immutable audit records.
 
 Welcome to the documentation for the high-performance Rust service. This project has been fully built using **Axum**, **Rig**, and **Tokio** following **Domain-Driven Design (DDD)** principles to provide a type-safe, concurrent, and highly scalable agentic orchestration platform.
 
